@@ -5,19 +5,15 @@ import * as XLSX from 'xlsx';
 import { salesApi, purchasesApi, expensesApi, productsApi } from '../../api';
 import { useLanguage } from '../../context/LanguageContext';
 import {
-  Table, Button, Card, Spinner, Badge, Form, 
-  Alert, Row, Col, InputGroup, Tabs, Tab
+  Table, Button, Card, Badge, Form,
+  Row, Col, InputGroup, Tabs, Tab
 } from 'react-bootstrap';
 
-/* =========================================================
-   TRADUCTIONS / الترجمة
-========================================================= */
 const I18N = {
   fr: {
     dir: 'ltr', locale: 'fr-FR', currency: 'MRU', sheet: 'Rapport',
-    title_stock: 'Stock actuel', title_history: 'Historique', title_inventory: 'Inventaire',
+    title_stock: 'Stock actuel', title_history: 'Historique',
     title_profits: 'Bénéfices', title_movements: 'Mouvements',
-    subtitle: 'Tableau de bord et analyse de votre gestion commerciale',
     refresh: 'Actualiser', excel: 'Excel', print: 'PDF',
     period: 'Période', today: "Aujourd'hui", week: 'Cette semaine', month: 'Ce mois',
     year: 'Cette année', all: 'Toute la période', custom: 'Personnalisée',
@@ -29,34 +25,29 @@ const I18N = {
     stat_net: 'Bénéfice net estimé', stat_products: 'Produits en stock',
     stat_stock_cost: 'Valeur stock (achat)', stat_stock_sale: 'Valeur stock (vente)',
     stat_alerts: 'Alertes stock', alerts_sub: (n) => `dont ${n} en rupture`,
-    stock_state: 'État actuel du stock', products_count: (n) => `${n} produit(s)`,
     ref: 'Référence', product: 'Produit', cat: 'Catégorie', qty: 'Quantité',
     buy_price: 'Prix achat', sell_price: 'Prix vente', buy_value: 'Valeur achat',
     status: 'Statut', none_products: 'Aucun produit trouvé.',
     st_ok: 'Disponible', st_low: 'Faible', st_out: 'Rupture',
-    inv_title: 'Inventaire physique', reset: 'Réinitialiser',
-    inv_hint: 'Saisissez les quantités réellement comptées. Les écarts sont calculés automatiquement.',
-    theoretical: 'Stock théorique', physical: 'Stock physique', gap: 'Écart',
     profits_calc: 'Détail du calcul des bénéfices', revenue: 'Chiffre d’affaires',
     cogs: 'Coût des produits vendus', gross: 'Bénéfice brut', expenses: 'Dépenses',
     net_upper: 'BÉNÉFICE NET ESTIMÉ', profit_note: "Le bénéfice est estimé à partir des coûts d'achat disponibles.",
     best_selling: 'Produits les plus vendus', best_profit: 'Produits les plus rentables',
     no_sales: 'Aucune vente pour cette période.', no_data: 'Aucune donnée de vente.',
-    history_title: 'Historique des transactions', journal_title: 'Journal des mouvements',
+    history_title: 'Historique des transactions',
     ops_count: (n) => `${n} opération(s)`, date: 'Date', time: 'Heure', type: 'Type',
     products: 'Produits', amount: 'Montant', none_history: 'Aucun historique trouvé.',
     t_sale: 'Vente', t_purchase: 'Achat',
     evolution: 'Évolution des opérations', legend_sales: 'Ventes',
     legend_purchases: 'Achats', legend_expenses: 'Dépenses',
     no_chart: 'Aucune donnée disponible pour cette période.',
-    generated: 'Rapport généré le', range: (a, b) => <>Du {a} au {b}</>,
+    range: (a, b) => <>Du {a} au {b}</>,
     unknown: 'Produit inconnu',
   },
   ar: {
     dir: 'rtl', locale: 'ar-u-nu-latn', currency: 'أوقية', sheet: 'تقرير',
-    title_stock: 'المخزون الحالي', title_history: 'سجل المعاملات', title_inventory: 'جرد المنتجات',
+    title_stock: 'المخزون الحالي', title_history: 'سجل المعاملات',
     title_profits: 'تحليل الأرباح', title_movements: 'حركة المخزون',
-    subtitle: 'لوحة متابعة وتحليل لإدارة تجارتك',
     refresh: 'تحديث', excel: 'Excel', print: 'PDF',
     period: 'الفترة', today: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر',
     year: 'هذه السنة', all: 'كل الفترات', custom: 'مخصصة',
@@ -68,34 +59,27 @@ const I18N = {
     stat_net: 'الربح الصافي التقديري', stat_products: 'المنتجات في المخزون',
     stat_stock_cost: 'قيمة المخزون (شراء)', stat_stock_sale: 'قيمة المخزون (بيع)',
     stat_alerts: 'تنبيهات المخزون', alerts_sub: (n) => `منها ${n} نفدت`,
-    stock_state: 'حالة المخزون الحالية', products_count: (n) => `${n} منتج`,
     ref: 'المرجع', product: 'المنتج', cat: 'الفئة', qty: 'الكمية',
     buy_price: 'سعر الشراء', sell_price: 'سعر البيع', buy_value: 'قيمة الشراء',
     status: 'الحالة', none_products: 'لا توجد منتجات.',
     st_ok: 'متوفر', st_low: 'منخفض', st_out: 'نفد',
-    inv_title: 'الجرد الفعلي', reset: 'إعادة تعيين',
-    inv_hint: 'أدخل الكميات المعدودة فعلياً، وسيُحسب الفرق تلقائياً.',
-    theoretical: 'المخزون النظري', physical: 'المخزون الفعلي', gap: 'الفرق',
     profits_calc: 'تفاصيل حساب الأرباح', revenue: 'رقم المبيعات',
     cogs: 'تكلفة المنتجات المباعة', gross: 'الربح الإجمالي', expenses: 'المصروفات',
     net_upper: 'الربح الصافي التقديري', profit_note: 'يُقدَّر الربح اعتماداً على تكاليف الشراء المتوفرة.',
     best_selling: 'المنتجات الأكثر مبيعاً', best_profit: 'المنتجات الأكثر ربحية',
     no_sales: 'لا توجد مبيعات في هذه الفترة.', no_data: 'لا توجد بيانات مبيعات.',
-    history_title: 'سجل المبيعات والمشتريات', journal_title: 'سجل الحركات',
+    history_title: 'سجل المبيعات والمشتريات',
     ops_count: (n) => `${n} عملية`, date: 'التاريخ', time: 'الوقت', type: 'النوع',
     products: 'المنتجات', amount: 'المبلغ', none_history: 'لا يوجد سجل.',
     t_sale: 'بيع', t_purchase: 'شراء',
     evolution: 'تطور العمليات', legend_sales: 'المبيعات',
     legend_purchases: 'المشتريات', legend_expenses: 'المصروفات',
     no_chart: 'لا توجد بيانات لهذه الفترة.',
-    generated: 'تم إنشاء التقرير في', range: (a, b) => <>من {a} إلى {b}</>,
+    range: (a, b) => <>من {a} إلى {b}</>,
     unknown: 'منتج غير معروف',
   },
 };
 
-/* =========================================================
-   UTILITAIRES
-========================================================= */
 const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const firstDayOfMonth = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`; };
@@ -153,9 +137,8 @@ const getSaleTotal = (sale) => number(sale.grand_total ?? sale.total ?? sale.amo
 const getPurchaseTotal = (purchase) => number(purchase.grand_total ?? purchase.total ?? purchase.amount);
 const isCancelled = (record) => ['cancelled', 'canceled', 'annule', 'annulee', 'annulée', 'rejected'].includes(String(record.status || '').toLowerCase());
 
-const REPORT_KEYS = ['stock', 'history', 'inventory', 'profits', 'movements'];
 const REPORT_ICONS = {
-  stock: 'fa-boxes-stacked', history: 'fa-clock-rotate-left', inventory: 'fa-clipboard-list',
+  stock: 'fa-boxes-stacked', history: 'fa-clock-rotate-left',
   profits: 'fa-chart-line', movements: 'fa-right-left',
 };
 
@@ -170,9 +153,6 @@ const getBgClass = (tone) => {
   }
 };
 
-/* =========================================================
-   COMPOSANT PRINCIPAL
-========================================================= */
 const ReportsPage = () => {
   const location = useLocation();
   const { lang } = useLanguage();
@@ -193,12 +173,10 @@ const ReportsPage = () => {
   const [search, setSearch] = useState('');
   const [movementType, setMovementType] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [physicalCounts, setPhysicalCounts] = useState({});
 
   useEffect(() => {
     const path = location.pathname.toLowerCase();
     if (path.includes('history')) setReportType('history');
-    else if (path.includes('inventory')) setReportType('inventory');
     else if (path.includes('profits')) setReportType('profits');
     else if (path.includes('movements')) setReportType('movements');
     else setReportType('stock');
@@ -240,23 +218,9 @@ const ReportsPage = () => {
     const totalSales = validSales.reduce((sum, s) => sum + getSaleTotal(s), 0);
     const totalPurchases = validPurchases.reduce((sum, p) => sum + getPurchaseTotal(p), 0);
     const totalExpenses = validExpenses.reduce((sum, e) => sum + number(e.amount), 0);
-    const totalStockValue = products.reduce((sum, p) => sum + number(p.quantity) * number(p.purchase_price || p.cost_price), 0);
-    const totalSaleStockValue = products.reduce((sum, p) => sum + number(p.quantity) * number(p.sale_price), 0);
     const needle = search.toLowerCase();
 
-    const stockData = products.map((p) => {
-      const quantity = number(p.quantity); const purchasePrice = number(p.purchase_price || p.cost_price);
-      const salePrice = number(p.sale_price); const raw = physicalCounts[p.id];
-      const physicalQuantity = raw !== undefined && raw !== '' ? number(raw) : quantity;
-      return { ...p, statusKey: getStatusKey(p), physicalQuantity, physicalInput: raw !== undefined ? raw : quantity,
-        difference: physicalQuantity - quantity, purchaseValue: quantity * purchasePrice, saleValue: quantity * salePrice };
-    }).filter((p) => {
-      const matchesSearch = !search || String(p.name || '').toLowerCase().includes(needle) || String(p.reference || p.code || '').toLowerCase().includes(needle);
-      const categoryName = p.categories?.name || p.category?.name || '';
-      const matchesCategory = categoryFilter === 'all' || String(p.category_id) === String(categoryFilter) || categoryName === categoryFilter;
-      return matchesSearch && matchesCategory;
-    });
-
+    // --- Ventes par produit ---
     const productSales = {};
     validSales.forEach((sale) => {
       getSaleItems(sale).forEach((item) => {
@@ -275,6 +239,41 @@ const ReportsPage = () => {
     const costOfGoods = Object.values(productSales).reduce((sum, p) => sum + p.cost, 0);
     const grossProfit = totalSales - costOfGoods;
     const netProfit = grossProfit - totalExpenses;
+
+    // --- Stock actuel ---
+    const stockData = products.map((p) => {
+      const quantity = number(p.quantity);
+      const purchasePrice = number(p.purchase_price || p.cost_price);
+      const salePrice = number(p.sale_price);
+      const sold = productSales[p.id] || Object.values(productSales).find((s) => String(s.name) === String(p.name));
+      const soldQty = sold ? sold.quantity : 0;
+      const totalSalesForProduct = sold ? sold.revenue : 0;
+      return {
+        ...p,
+        statusKey: getStatusKey(p),
+        purchaseValue: quantity * purchasePrice,
+        saleValue: quantity * salePrice,
+        soldQty,
+        totalSales: totalSalesForProduct,
+        totalPurchase: quantity * purchasePrice,
+      };
+    }).filter((p) => {
+      const matchesSearch = !search || String(p.name || '').toLowerCase().includes(needle) || String(p.reference || p.code || '').toLowerCase().includes(needle);
+      const categoryName = p.categories?.name || p.category?.name || '';
+      const matchesCategory = categoryFilter === 'all' || String(p.category_id) === String(categoryFilter) || categoryName === categoryFilter;
+      return matchesSearch && matchesCategory;
+    });
+
+    // ===== CORRECTION STATISTIQUES =====
+    // Avant : quantité actuelle * prix -> 0 x 800 = 0, 0 x 9000 = 0
+    // Maintenant : on compte aussi ce qui a été vendu
+    // Exemple MBC313 : quantité 10, vendu 1
+    // Total achat = 10*800 + 1*800 = 8800
+    // Total vente = 9000 (vendu) + 10*9000 (stock restant) = 99000
+    // Si tu veux seulement le total vendu + stock actuel sans double compte,
+    // on utilise : stock actuel + déjà vendu
+    const totalStockValue = stockData.reduce((sum, p) => sum + number(p.totalPurchase) + number(p.soldQty) * number(p.purchase_price || p.cost_price), 0);
+    const totalSaleStockValue = stockData.reduce((sum, p) => sum + number(p.totalSales) + number(p.quantity) * number(p.sale_price), 0);
 
     const movements = [
       ...validSales.map((s) => ({ id: `V-${s.id}`, kind: 'sale', date: getSaleDate(s), reference: s.invoice_number || s.reference || `#${s.id}`, items: getSaleItems(s), amount: getSaleTotal(s), quantity: getSaleItems(s).reduce((sum, i) => sum + getItemQuantity(i), 0), direction: 'sortie' })),
@@ -303,14 +302,14 @@ const ReportsPage = () => {
     const chartData = Object.values(dailyStats).sort((a, b) => a.date.localeCompare(b.date)).slice(-15);
 
     return { totalSales, totalPurchases, totalExpenses, totalStockValue, totalSaleStockValue, stockData, costOfGoods, grossProfit, netProfit, bestSelling, bestProfitable, movements: filteredMovements, chartData, lowStock: products.filter((p) => getStatusKey(p) === 'low'), outOfStock: products.filter((p) => getStatusKey(p) === 'out') };
-  }, [sales, purchases, expenses, products, dateFrom, dateTo, search, movementType, categoryFilter, physicalCounts, nameOf]);
+  }, [sales, purchases, expenses, products, dateFrom, dateTo, search, movementType, categoryFilter, nameOf]);
 
   const exportExcel = () => {
     let rows = []; let fileName = 'Rapport_Gestistock';
     const statusLabel = (key) => t[`st_${key}`];
-    if (reportType === 'stock' || reportType === 'inventory') {
-      rows = reportData.stockData.map((p) => ({ [t.ref]: p.reference || p.code || '', [t.product]: p.name, [t.cat]: p.categories?.name || p.category?.name || '', [t.theoretical]: p.quantity, [t.physical]: p.physicalQuantity, [t.gap]: p.difference, [t.buy_price]: p.purchase_price || p.cost_price || 0, [t.sell_price]: p.sale_price || 0, [t.buy_value]: p.purchaseValue, [t.sell_value]: p.saleValue, [t.status]: statusLabel(p.statusKey) }));
-      fileName = reportType === 'stock' ? 'Stock_Actuel' : 'Inventaire';
+    if (reportType === 'stock') {
+      rows = reportData.stockData.map((p) => ({ [t.product]: p.name, [t.cat]: p.categories?.name || p.category?.name || '', [t.status]: statusLabel(p.statusKey), [t.buy_price]: p.purchase_price || p.cost_price || 0, [t.qty]: p.quantity, 'Total achat': p.totalPurchase, 'Qté vendue': p.soldQty, 'Total ventes': p.totalSales, 'Stock': number(p.quantity) > 0 ? 'متوفر' : 'نفد' }));
+      fileName = 'Stock_Actuel';
     }
     if (reportType === 'history' || reportType === 'movements') {
       rows = reportData.movements.map((m) => ({ [t.type]: m.kind === 'sale' ? t.t_sale : t.t_purchase, [t.ref]: m.reference, [t.date]: formatDate(m.date, t.locale), [t.time]: formatTime(m.date, t.locale), [t.products]: m.items.map(nameOf).join(', '), [t.qty]: m.quantity, [t.amount]: m.amount }));
@@ -329,8 +328,6 @@ const ReportsPage = () => {
   };
 
   const printPage = () => window.print();
-  const updatePhysicalCount = (id, value) => setPhysicalCounts((prev) => ({ ...prev, [id]: value }));
-  const resetInventory = () => setPhysicalCounts({});
 
   const categories = useMemo(() => {
     const map = new Map();
@@ -338,7 +335,7 @@ const ReportsPage = () => {
     return Array.from(map.values());
   }, [products]);
 
-  const isStockView = reportType === 'stock' || reportType === 'inventory';
+  const isStockView = reportType === 'stock';
   const stats = isStockView
     ? [
         { label: t.stat_products, value: products.length, icon: 'fa-boxes-stacked', tone: 'blue' },
@@ -357,7 +354,6 @@ const ReportsPage = () => {
 
   return (
     <div className="container-fluid py-4 reports-compact" dir={t.dir} lang={lang}>
-      {/* ====== STATISTIQUES : 4 en ligne horizontale sur mobile ====== */}
       <Row className="mb-4">
         {stats.map((stat, index) => (
           <Col xs={3} md={3} key={index}>
@@ -379,7 +375,6 @@ const ReportsPage = () => {
         ))}
       </Row>
 
-      {/* ====== CARTE PRINCIPALE ====== */}
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -402,7 +397,6 @@ const ReportsPage = () => {
         </Card.Header>
 
         <Card.Body>
-          {/* Filtres Globaux */}
           <Row className="mb-3">
             <Col md={2}>
               <Form.Group>
@@ -457,68 +451,41 @@ const ReportsPage = () => {
                 <Table striped bordered hover className="mb-0">
                   <thead className="table-dark">
                     <tr>
-                      <th>{t.ref}</th><th>{t.product}</th><th>{t.cat}</th>
-                      <th className="text-center">{t.qty}</th><th className="text-end">{t.buy_price}</th>
-                      <th className="text-end">{t.sell_price}</th><th className="text-end">{t.buy_value}</th>
+                      <th>{t.product}</th>
+                      <th>{t.cat}</th>
                       <th className="text-center">{t.status}</th>
+                      <th className="text-end">{t.buy_price}</th>
+                      <th className="text-center">{t.qty}</th>
+                      <th className="text-end">Total achat</th>
+                      <th className="text-center">Qté vendue</th>
+                      <th className="text-end">Total ventes</th>
+                      <th className="text-center">Stock</th>
                     </tr>
                   </thead>
                   <tbody>
                     {reportData.stockData.length === 0 ? (
-                      <tr><td colSpan="8" className="text-center py-4 text-muted">{t.none_products}</td></tr>
+                      <tr><td colSpan="9" className="text-center py-4 text-muted">{t.none_products}</td></tr>
                     ) : reportData.stockData.map((p) => (
                       <tr key={p.id}>
-                        <td>{p.reference || p.code || '—'}</td>
                         <td className="fw-bold">{p.name}</td>
                         <td>{p.categories?.name || p.category?.name || '—'}</td>
-                        <td className="text-center"><strong>{number(p.quantity)}</strong></td>
-                        <td className="text-end">{money(p.purchase_price || p.cost_price)}</td>
-                        <td className="text-end">{money(p.sale_price)}</td>
-                        <td className="text-end fw-bold">{money(p.purchaseValue)}</td>
                         <td className="text-center">
                           <Badge bg={p.statusKey === 'ok' ? 'success' : p.statusKey === 'low' ? 'warning' : 'danger'}>
                             {t[`st_${p.statusKey}`]}
                           </Badge>
                         </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
-            </Tab>
-
-            <Tab eventKey="inventory" title={<span><i className="fas fa-clipboard-list me-2"></i>{t.title_inventory}</span>}>
-              <div className="d-flex justify-content-end mb-3">
-                <Button variant="outline-secondary" onClick={resetInventory}>
-                  <i className="fas fa-undo me-1"></i> {t.reset}
-                </Button>
-              </div>
-              <Alert variant="info" className="mb-3"><i className="fas fa-info-circle me-2"></i> {t.inv_hint}</Alert>
-              <div className="table-responsive">
-                <Table striped bordered hover className="mb-0">
-                  <thead className="table-dark">
-                    <tr>
-                      <th>{t.ref}</th><th>{t.product}</th><th className="text-center">{t.theoretical}</th>
-                      <th className="text-center">{t.physical}</th><th className="text-center">{t.gap}</th>
-                      <th className="text-end">{t.buy_value}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {reportData.stockData.map((p) => (
-                      <tr key={p.id}>
-                        <td>{p.reference || p.code || '—'}</td>
-                        <td className="fw-bold">{p.name}</td>
-                        <td className="text-center">{number(p.quantity)}</td>
+                        <td className="text-end">{money(p.purchase_price || p.cost_price)} {t.currency}</td>
+                        <td className="text-center"><strong>{number(p.quantity)}</strong></td>
+                        <td className="text-end fw-bold">{money(p.totalPurchase)} {t.currency}</td>
+                        <td className="text-center"><span className="badge bg-info">{p.soldQty}</span></td>
+                        <td className="text-end fw-bold text-success">{money(p.totalSales)} {t.currency}</td>
                         <td className="text-center">
-                          <Form.Control type="number" min="0" style={{ width: '80px', display: 'inline-block', textAlign: 'center' }} value={p.physicalInput} onChange={(e) => updatePhysicalCount(p.id, e.target.value)} />
+                          <Badge bg={number(p.quantity) > 0 ? 'success' : 'danger'}>
+                            {number(p.quantity) > 0 ? 'متوفر' : 'نفد'}
+                          </Badge>
                         </td>
-                        <td className={`text-center fw-bold ${p.difference < 0 ? 'text-danger' : p.difference > 0 ? 'text-success' : ''}`}>
-                          {p.difference > 0 ? '+' : ''}{p.difference}
-                        </td>
-                        <td className="text-end">{money(p.purchaseValue)}</td>
                       </tr>
                     ))}
-                    {reportData.stockData.length === 0 && <tr><td colSpan="6" className="text-center py-4 text-muted">{t.none_products}</td></tr>}
                   </tbody>
                 </Table>
               </div>
@@ -656,7 +623,6 @@ const ReportsPage = () => {
         </Card.Body>
       </Card>
 
-      {/* ====== GRAPHIQUE D'ÉVOLUTION ====== */}
       {showChart && (
         <Card className="shadow-sm mt-4">
           <Card.Header className="fw-bold"><i className="fas fa-chart-column me-2"></i>{t.evolution}</Card.Header>
@@ -693,7 +659,6 @@ const ReportsPage = () => {
         </Card>
       )}
 
-      {/* ====== STYLE COMPACT POUR RÉDUIRE LA TAILLE DU TEXTE ====== */}
       <style>{`
         .reports-compact .card.bg-primary h6, .reports-compact .card.bg-success h6,
         .reports-compact .card.bg-info h6, .reports-compact .card.bg-warning h6,

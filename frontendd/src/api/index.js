@@ -510,38 +510,144 @@ export const purchasesApi = {
 };
 
 // ===== API Users (Utilisateurs) =====
+
+// ===== API Users (Utilisateurs) =====
+
 const callManageUsers = async (payload) => {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('Session expirée. Reconnecte-toi.');
-  // supabase.functions.invoke ajoute déjà le token, on ne le double pas
-  const { data, error } = await supabase.functions.invoke('manage-users', { body: payload });
-  if (error) throw error;
-  if (data?.error) throw new Error(data.error);
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Requête utilisateur invalide.');
+  }
+
+  if (
+    ['update', 'delete'].includes(payload.action) &&
+    (payload.id === undefined || payload.id === null || payload.id === '')
+  ) {
+    console.error('ID utilisateur manquant:', payload);
+
+    throw new Error(
+      'Identifiant utilisateur manquant. Vérifiez UsersPage.jsx.'
+    );
+  }
+
+  const {
+    data: { session },
+    error: sessionError
+  } = await supabase.auth.getSession();
+
+  if (sessionError) {
+    throw new Error(`Erreur de session : ${sessionError.message}`);
+  }
+
+  if (!session?.access_token) {
+    throw new Error(
+      'Session expirée. Déconnectez-vous puis reconnectez-vous.'
+    );
+  }
+
+  const { data, error } = await supabase.functions.invoke(
+    'manage-users',
+    {
+      body: payload,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`
+      }
+    }
+  );
+
+  if (error) {
+    let details = '';
+
+    if (error.context instanceof Response) {
+      try {
+        details = await error.context.clone().text();
+      } catch {
+        details = 'Impossible de lire la réponse du serveur.';
+      }
+
+      console.error('Erreur manage-users:', {
+        action: payload.action,
+        id: payload.id,
+        status: error.context.status,
+        response: details
+      });
+    } else {
+      console.error('Erreur manage-users:', error);
+    }
+
+    throw new Error(
+      details
+        ? `Erreur serveur (${error.context?.status || 'inconnue'}) : ${details}`
+        : error.message
+    );
+  }
+
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+
   return data;
 };
 
 export const usersApi = {
   getAll: async () => {
-    const data = await callManageUsers({ action: 'list' });
-    // Toujours un tableau dans .data pour UsersPage
-    return { data: data?.data ?? data?.users ?? [] };
+    const result = await callManageUsers({
+      action: 'list'
+    });
+
+    return {
+      data: result?.data ?? result?.users ?? []
+    };
   },
+
   create: async (userData) => {
-    const data = await callManageUsers({ action: 'create', data: userData });
-    // Renvoie l'utilisateur directement : UsersPage fait created?.id || created?.data?.id
-    const user = data?.data ?? data?.user ?? data;
-    return { data: user };
+    const result = await callManageUsers({
+      action: 'create',
+      data: userData
+    });
+
+    return {
+      data: result?.data ?? result?.user ?? result
+    };
   },
+
   update: async (id, userData) => {
-    const data = await callManageUsers({ action: 'update', id, data: userData });
-    const user = data?.data ?? data?.user ?? data;
-    return { data: user };
+    if (id === undefined || id === null || id === '') {
+      throw new Error('Identifiant utilisateur invalide.');
+    }
+
+    const result = await callManageUsers({
+      action: 'update',
+      id,
+      data: userData
+    });
+
+    return {
+      data: result?.data ?? result?.user ?? result
+    };
   },
+
   delete: async (id) => {
-    await callManageUsers({ action: 'delete', id });
-    return { success: true };
-  },
+    if (id === undefined || id === null || id === '') {
+      console.error('usersApi.delete a reçu un ID invalide:', id);
+
+      throw new Error('Identifiant utilisateur invalide.');
+    }
+
+    console.log('Suppression utilisateur - ID envoyé:', id);
+
+    const result = await callManageUsers({
+      action: 'delete',
+      id: id
+    });
+
+    return {
+      success: result?.success === true,
+      message: result?.message
+    };
+  }
 };
+
+
 
 // ===== API Caisse (Registre) =====
 export const registerApi = {

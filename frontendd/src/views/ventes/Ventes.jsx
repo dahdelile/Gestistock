@@ -8,7 +8,7 @@ import {
   FaInfoCircle, FaSyncAlt, FaPlus, FaEdit, FaTrash, FaSearch,
   FaLock, FaUserShield, FaUser, FaTimes, FaPrint, FaDownload,
   FaMoneyBillWave, FaShoppingCart, FaCalendarAlt, FaExchangeAlt,
-  FaCashRegister, FaFilter, FaFileExcel, FaEye
+  FaCashRegister, FaFilter, FaFileExcel, FaEye, FaEyeSlash,
 } from 'react-icons/fa';
 import { productsApi, customersApi, salesApi } from '../../api';
 import { useLanguage } from '../../context/LanguageContext';
@@ -142,7 +142,20 @@ const VentesPage = ({ user: userProp }) => {
   const { lang } = useLanguage();
   const t = I18N[lang];
   const cur = t.currency;
+// ✅ Cacher / Afficher les chiffres - même clé que Produits / Achats
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
 
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
   const [loggedUser, setLoggedUser] = useState(userProp || null);
   const [userLoading, setUserLoading] = useState(!userProp?.role);
 
@@ -473,12 +486,58 @@ const VentesPage = ({ user: userProp }) => {
         ))}
       </ToastContainer>
 
-      <Row className="mb-4 ventes-stats-row g-2">
-        <Col xs={3} md={3}><Card className="bg-primary text-white shadow-sm h-100"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_revenue}</h6><h2 className="mb-0">{formatNumber(stats.revenue)}</h2></div><FaMoneyBillWave size={40} className="stat-icon" /></Card.Body></Card></Col>
-        <Col xs={3} md={3}><Card className="bg-success text-white shadow-sm h-100"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_count}</h6><h2 className="mb-0">{stats.count}</h2></div><FaShoppingCart size={40} className="stat-icon" /></Card.Body></Card></Col>
-        <Col xs={3} md={3}><Card className="bg-info text-white shadow-sm h-100"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_month}</h6><h2 className="mb-0">{stats.monthlyS}</h2></div><FaCalendarAlt size={40} className="stat-icon" /></Card.Body></Card></Col>
-        <Col xs={3} md={3}><Card className="bg-warning text-white shadow-sm h-100"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_day}</h6><h2 className="mb-0">{stats.dailyS}</h2></div><FaExchangeAlt size={40} className="stat-icon" /></Card.Body></Card></Col>
-      </Row>
+     {/* BOUTON CACHER / AFFICHER */}
+
+<Row className="mb-4 ventes-stats-row g-2">
+  <Col xs={3} md={3}>
+    <Card className="bg-primary text-white shadow-sm h-100">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_revenue}</h6>
+          <h2 className="mb-0">{showStats ? <>{formatNumber(stats.revenue)} <small>{cur}</small></> : '••••'}</h2>
+          <small>{showStats ? t.stat_revenue_sub : ''}</small>
+        </div>
+        <FaMoneyBillWave size={40} className="stat-icon" />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-success text-white shadow-sm h-100">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_count}</h6>
+          <h2 className="mb-0">{mask(stats.count)}</h2>
+          <small>{t.stat_count_sub}</small>
+        </div>
+        <FaShoppingCart size={40} className="stat-icon" />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-info text-white shadow-sm h-100">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_month}</h6>
+          <h2 className="mb-0">{mask(stats.monthlyS)}</h2>
+          <small>{showStats ? t.stat_month_sub(`${formatNumber(stats.monthlyR)} ${cur}`) : ''}</small>
+        </div>
+        <FaCalendarAlt size={40} className="stat-icon" />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-warning text-white shadow-sm h-100">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_day}</h6>
+          <h2 className="mb-0">{mask(stats.dailyS)}</h2>
+          <small>{showStats ? t.stat_day_sub(`${formatNumber(stats.dailyR)} ${cur}`) : ''}</small>
+        </div>
+        <FaExchangeAlt size={40} className="stat-icon" />
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
 
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
@@ -487,6 +546,15 @@ const VentesPage = ({ user: userProp }) => {
               <FaCashRegister className="me-2" />
               {t.title}
             </h3>
+              <Button
+    variant={showStats ? 'outline-primary' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    {showStats ? <FaEyeSlash className="me-1" /> : <FaEye className="me-1" />}
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
             <div className="d-flex align-items-center gap-2">
               <Button variant="outline-success" onClick={exportAll}><FaFileExcel className="me-2" />{t.export_all}</Button>
               <Button variant="light" onClick={() => { fetchSales(); fetchProducts(); fetchCustomers(); }} disabled={loading}><FaSyncAlt className={loading ? "spin" : ""} /><span className="ms-2">{t.refresh}</span></Button>

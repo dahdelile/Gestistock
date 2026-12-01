@@ -61,8 +61,12 @@ const I18N = {
     no_perm_add: 'Vous n’avez pas le droit d’ajouter un produit.',
     no_perm_edit: 'Vous n’avez pas le droit de modifier un produit.',
     no_perm_delete: 'Seul l’admin peut supprimer un produit.',
+    show_stats: ' ',
+hide_stats: ' ',
   },
   ar: {
+    show_stats:'',
+hide_stats:'',
     dir: 'rtl', locale: 'ar-u-nu-latn', currency: 'أوقية',
     title: 'إدارة المنتجات', subtitle: 'أدر منتجاتك وأسعارها ومستويات مخزونها.',
     add: 'منتج جديد', refresh: 'تحديث',
@@ -255,6 +259,22 @@ const ProductsPage = ({ user: userProp }) => {
   const [formData, setFormData] = useState(emptyForm());
 
   const [sortBy, setSortBy] = useState('name');
+
+  // ✅ Cacher / Afficher les chiffres des statistiques - mémorisé
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
+
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+// ✅ Fonction pour masquer
+const mask = (value) => showStats ? value : '••••';
   const [sortDir, setSortDir] = useState('asc');
 
   // ===== RÔLE — depuis App.js (profiles), sinon Supabase session + profiles =====
@@ -530,42 +550,55 @@ const ProductsPage = ({ user: userProp }) => {
 
   return (
     <div className="container-fluid py-4 products-compact" dir={t.dir} lang={lang}>
-      {/* ====== STATISTIQUES ====== */}
-      <Row className="mb-4">
-        <Col xs={3} md={3}>
-          <Card className="bg-primary text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_total}</h6><h2 className="mb-0">{formatNumber(stats.total)}</h2></div>
-              <i className="fas fa-boxes-stacked" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={3} md={3}>
-          <Card className="bg-warning text-dark shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_low}</h6><h2 className="mb-0">{formatNumber(stats.low)}</h2></div>
-              <i className="fas fa-triangle-exclamation" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={3} md={3}>
-          <Card className="bg-danger text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_out}</h6><h2 className="mb-0">{formatNumber(stats.out)}</h2></div>
-              <i className="fas fa-circle-xmark" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={3} md={3}>
-          <Card className="bg-success text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_value}</h6><h2 className="mb-0">{formatNumber(stats.value)} <small>{cur}</small></h2></div>
-              <i className="fas fa-coins" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
-            </Card.Body>
-          </Card>
-        </Col>
-      </Row>
+   
+    {/* ====== STATISTIQUES + BOUTON CACHER ====== */}
 
+<Row className="mb-4">
+  <Col xs={3} md={3}>
+    <Card className="bg-primary text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_total}</h6>
+          <h2 className="mb-0">{mask(formatNumber(stats.total))}</h2>
+        </div>
+        <i className="fas fa-boxes-stacked" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-warning text-dark shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_low}</h6>
+          <h2 className="mb-0">{mask(formatNumber(stats.low))}</h2>
+        </div>
+        <i className="fas fa-triangle-exclamation" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-danger text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_out}</h6>
+          <h2 className="mb-0">{mask(formatNumber(stats.out))}</h2>
+        </div>
+        <i className="fas fa-circle-xmark" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-success text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_value}</h6>
+          <h2 className="mb-0">{showStats ? <>{formatNumber(stats.value)} <small>{cur}</small></> : '••••'}</h2>
+        </div>
+        <i className="fas fa-coins" style={{ fontSize: '2rem', opacity: 0.8 }}></i>
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
       {/* ====== CARTE PRINCIPALE ====== */}
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
@@ -573,6 +606,18 @@ const ProductsPage = ({ user: userProp }) => {
             <h3 className="mb-0 d-flex align-items-center">
               <i className="fas fa-boxes-stacked me-2"></i> {t.title}
             </h3>
+            <div className="d-flex justify-content-end mb-2">
+  <Button
+    variant={showStats ? 'outline-info' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    <i className={`fas ${showStats ? 'fa-eye-slash' : 'fa-eye'} me-1`}></i>
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
+</div>
+
             <div className="d-flex align-items-center gap-2">
               <Button variant="light" onClick={refreshData} disabled={loading}>
                 <i className={`fas fa-sync-alt ${loading ? 'fa-spin' : ''}`}></i> <span className="ms-2">{t.refresh}</span>

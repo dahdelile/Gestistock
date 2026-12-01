@@ -490,6 +490,9 @@ export const purchasesApi = {
     }
     return { data: purchase };
   },
+
+
+  
   deletePurchase: async (id, items) => {
     for (const item of (items || [])) {
       const { data: product } = await supabase.from('products').select('quantity').eq('id', item.product_id).single();

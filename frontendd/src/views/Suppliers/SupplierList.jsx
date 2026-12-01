@@ -4,7 +4,7 @@ import { suppliersApi } from '../../api';
 import { supabase } from '../../supabaseClient';
 import { useLanguage } from '../../context/LanguageContext';
 import { Table, Button, Card, Spinner, Badge, Form, Modal, Alert, Row, Col, InputGroup } from 'react-bootstrap';
-import { FaTruck, FaMoneyBillWave, FaExclamationTriangle, FaPlus, FaEdit, FaTrash, FaSearch, FaTimes, FaHistory } from 'react-icons/fa';
+import { FaTruck, FaMoneyBillWave, FaExclamationTriangle, FaPlus, FaEdit, FaTrash, FaSearch, FaTimes, FaHistory, FaEye, FaEyeSlash} from 'react-icons/fa';
 
 const I18N = {
   fr: {
@@ -109,6 +109,20 @@ const isJwtExpired = (err) => err?.code === 'PGRST303' || err?.status === 401 ||
 const SuppliersPage = ({ user: userProp }) => {
   const { lang } = useLanguage();
   const t = I18N[lang];
+// ✅ Cacher / Afficher les chiffres - même clé que Produits / Achats / Ventes / Dépenses
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
+
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
 
   const [loggedUser, setLoggedUser] = useState(userProp || null);
   const [userLoading, setUserLoading] = useState(!userProp?.role);
@@ -349,16 +363,60 @@ const SuppliersPage = ({ user: userProp }) => {
 
   return (
     <div className="container-fluid py-4 suppliers-compact" dir={t.dir} lang={lang}>
-      <Row className="mb-4">
-        <Col xs={4} md={4}><Card className="bg-primary text-white shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_total}</h6><h2 className="mb-0">{stats.total}</h2><small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.records(stats.total)}</small></div><FaTruck size={32} /></Card.Body></Card></Col>
-        <Col xs={4} md={4}><Card className="bg-warning text-dark shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_payable}</h6><h2 className="mb-0">{formatMoney(stats.totalPayable)}</h2><small className="d-block" style={{ fontSize: '0.65rem' }}>{t.stat_payable_sub}</small></div><FaMoneyBillWave size={32} /></Card.Body></Card></Col>
-        <Col xs={4} md={4}><Card className="bg-info text-white shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_with_debt}</h6><h2 className="mb-0">{stats.withDebt}</h2><small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.with_debt_sub}</small></div><FaExclamationTriangle size={32} /></Card.Body></Card></Col>
-      </Row>
+     {/* BOUTON CACHER / AFFICHER */}
+
+<Row className="mb-4">
+  <Col xs={4} md={4}>
+    <Card className="bg-primary text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_total}</h6>
+          <h2 className="mb-0">{mask(stats.total)}</h2>
+          <small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{showStats ? t.records(stats.total) : ''}</small>
+        </div>
+        <FaTruck size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={4} md={4}>
+    <Card className="bg-warning text-dark shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_payable}</h6>
+          <h2 className="mb-0">{showStats ? <>{formatMoney(stats.totalPayable)} <small>{t.currency}</small></> : '••••'}</h2>
+          <small className="d-block" style={{ fontSize: '0.65rem' }}>{t.stat_payable_sub}</small>
+        </div>
+        <FaMoneyBillWave size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={4} md={4}>
+    <Card className="bg-info text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_with_debt}</h6>
+          <h2 className="mb-0">{mask(stats.withDebt)}</h2>
+          <small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.with_debt_sub}</small>
+        </div>
+        <FaExclamationTriangle size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
 
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h3 className="mb-0 d-flex align-items-center"><FaTruck className="me-2" />{t.title}</h3>
+             <Button
+    variant={showStats ? 'outline-secondary' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    {showStats ? <FaEyeSlash className="me-1" /> : <FaEye className="me-1" />}
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
             {canAdd && (<Button variant="success" onClick={handleOpenCreate}><FaPlus className="me-1" /> {t.add}</Button>)}
           </div>
         </Card.Header>

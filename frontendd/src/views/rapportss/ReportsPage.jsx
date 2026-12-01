@@ -157,7 +157,21 @@ const ReportsPage = () => {
   const location = useLocation();
   const { lang } = useLanguage();
   const t = I18N[lang];
+// ✅ Cacher / Afficher les chiffres - même clé que les autres pages
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
 
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const maskMoney = (value) => showStats ? `${money(value)} ${t.currency}` : '••••';
+const maskValue = (value) => showStats ? value : '••••';
   const [reportType, setReportType] = useState('stock');
   const [sales, setSales] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -354,27 +368,31 @@ const ReportsPage = () => {
 
   return (
     <div className="container-fluid py-4 reports-compact" dir={t.dir} lang={lang}>
-      <Row className="mb-4">
-        {stats.map((stat, index) => (
-          <Col xs={3} md={3} key={index}>
-            <Card className={`${getBgClass(stat.tone)} shadow-sm`}>
-              <Card.Body className="d-flex justify-content-between align-items-center">
-                <div>
-                  <h6 className="mb-0">{stat.label}</h6>
-                  <h2 className="mb-0">
-                    {stat.money ? (
-                      <><bdi className="rp-amt">{money(stat.value)}</bdi> <span style={{ fontSize: '0.8rem' }}>{t.currency}</span></>
-                    ) : stat.value}
-                  </h2>
-                  {stat.sub && <small className="d-block mt-1" style={{ fontSize: '0.65rem' }}>{stat.sub}</small>}
-                </div>
-                <i className={`fas ${stat.icon}`} style={{ fontSize: '2rem', opacity: 0.8 }}></i>
-              </Card.Body>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+     {/* BOUTON CACHER / AFFICHER */}
 
+
+<Row className="mb-4">
+  {stats.map((stat, index) => (
+    <Col xs={3} md={3} key={index}>
+      <Card className={`${getBgClass(stat.tone)} shadow-sm`}>
+        <Card.Body className="d-flex justify-content-between align-items-center">
+          <div>
+            <h6 className="mb-0">{stat.label}</h6>
+            <h2 className="mb-0">
+              {stat.money ? (
+                showStats ? (
+                  <><bdi className="rp-amt">{money(stat.value)}</bdi> <span style={{ fontSize: '0.8rem' }}>{t.currency}</span></>
+                ) : '••••'
+              ) : maskValue(stat.value)}
+            </h2>
+            {stat.sub && <small className="d-block mt-1" style={{ fontSize: '0.65rem' }}>{showStats ? stat.sub : ''}</small>}
+          </div>
+          <i className={`fas ${stat.icon}`} style={{ fontSize: '2rem', opacity: 0.8 }}></i>
+        </Card.Body>
+      </Card>
+    </Col>
+  ))}
+</Row>
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -382,6 +400,16 @@ const ReportsPage = () => {
               <i className={`fas ${REPORT_ICONS[reportType]} me-2`}></i>
               {t[`title_${reportType}`]}
             </h3>
+ <Button
+    variant={showStats ? 'outline-secondary' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    <i className={`fas ${showStats ? 'fa-eye-slash' : 'fa-eye'} me-1`}></i>
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
+
             <div className="d-flex align-items-center gap-2">
               <Button variant="light" onClick={fetchData} disabled={loading}>
                 <i className={`fas fa-sync-alt ${loading ? 'fa-spin' : ''}`}></i> <span className="ms-2">{t.refresh}</span>
@@ -497,11 +525,14 @@ const ReportsPage = () => {
                   <Card className="mb-3">
                     <Card.Header className="fw-bold"><i className="fas fa-calculator me-2"></i>{t.profits_calc}</Card.Header>
                     <Card.Body>
-                      {[[t.revenue, reportData.totalSales], [t.cogs, -reportData.costOfGoods], [t.gross, reportData.grossProfit], [t.expenses, -reportData.totalExpenses]].map(([label, value]) => (
-                        <div key={label} className="d-flex justify-content-between py-2 border-bottom">
-                          <span>{label}</span><span className="fw-bold">{money(value)} {t.currency}</span>
-                        </div>
-                      ))}
+                     {[[t.revenue, reportData.totalSales], [t.cogs, -reportData.costOfGoods], [t.gross, reportData.grossProfit], [t.expenses, -reportData.totalExpenses]].map(([label, value]) => (
+  <div key={label} className="d-flex justify-content-between py-2 border-bottom">
+    <span>{label}</span><span className="fw-bold">{maskMoney(value)}</span>
+  </div>
+))}
+<div className={`d-flex justify-content-between py-3 mt-2 px-3 rounded fw-bold ${reportData.netProfit < 0 ? 'bg-danger text-white' : 'bg-success text-white'}`}>
+  <span>{t.net_upper}</span><span>{maskMoney(reportData.netProfit)}</span>
+</div>
                       <div className={`d-flex justify-content-between py-3 mt-2 px-3 rounded fw-bold ${reportData.netProfit < 0 ? 'bg-danger text-white' : 'bg-success text-white'}`}>
                         <span>{t.net_upper}</span><span>{money(reportData.netProfit)} {t.currency}</span>
                       </div>
@@ -519,7 +550,7 @@ const ReportsPage = () => {
                           <div key={p.id} className="mb-2">
                             <div className="d-flex justify-content-between small mb-1">
                               <span className="text-truncate" title={p.name}>{i + 1}. {p.name}</span>
-                              <span className="fw-bold">{money(p.quantity)}</span>
+                              <span className="fw-bold">{showStats ? money(p.quantity) : '••••'}</span>
                             </div>
                             <div className="progress" style={{ height: '8px' }}>
                               <div className="progress-bar bg-primary" role="progressbar" style={{ width: `${(p.quantity / max) * 100}%` }}></div>
@@ -539,7 +570,7 @@ const ReportsPage = () => {
                           <div key={p.id} className="mb-2">
                             <div className="d-flex justify-content-between small mb-1">
                               <span className="text-truncate" title={p.name}>{i + 1}. {p.name}</span>
-                              <span className="fw-bold">{money(p.profit)}</span>
+                            <span className="fw-bold">{showStats ? money(p.profit) : '••••'}</span>
                             </div>
                             <div className="progress" style={{ height: '8px' }}>
                               <div className="progress-bar bg-success" role="progressbar" style={{ width: `${(Math.max(0, p.profit) / max) * 100}%` }}></div>

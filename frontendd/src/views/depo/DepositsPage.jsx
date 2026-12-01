@@ -85,6 +85,21 @@ const formatDateTime = (value) => {
 const DepositsPage = ({ user: userProp }) => {
   const { lang } = useLanguage();
   const t = I18N[lang] || I18N.fr;
+  // ✅ Cacher / Afficher les chiffres - même clé que les autres pages
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
+
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
+const maskMoney = (value) => showStats ? `${money(value)} ${t.currency}` : '••••';
   const [rows, setRows] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -267,16 +282,53 @@ const DepositsPage = ({ user: userProp }) => {
 
   return (
     <div className="container-fluid py-4" dir={t.dir}>
-      <Row className="mb-4">
-        <Col xs={3}><Card className="bg-primary text-white"><Card.Body><h6 className="mb-0">{t.stat_total}</h6><h2 className="mb-0">{stats.total}</h2></Card.Body></Card></Col>
-        <Col xs={3}><Card className="bg-warning text-dark"><Card.Body><h6 className="mb-0">{t.stat_active}</h6><h2 className="mb-0">{stats.active}</h2></Card.Body></Card></Col>
-        <Col xs={3}><Card className="bg-success text-white"><Card.Body><h6 className="mb-0">{t.stat_returned}</h6><h2 className="mb-0">{stats.returned}</h2></Card.Body></Card></Col>
-        <Col xs={3}><Card className="bg-info text-white"><Card.Body><h6 className="mb-0">{t.stat_amount}</h6><h2 className="mb-0">{money(stats.amount)} <small>{t.currency}</small></h2></Card.Body></Card></Col>
-      </Row>
+    {/* BOUTON CACHER / AFFICHER */}
 
+<Row className="mb-4">
+  <Col xs={3}>
+    <Card className="bg-primary text-white">
+      <Card.Body>
+        <h6 className="mb-0">{t.stat_total}</h6>
+        <h2 className="mb-0">{mask(stats.total)}</h2>
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3}>
+    <Card className="bg-warning text-dark">
+      <Card.Body>
+        <h6 className="mb-0">{t.stat_active}</h6>
+        <h2 className="mb-0">{mask(stats.active)}</h2>
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3}>
+    <Card className="bg-success text-white">
+      <Card.Body>
+        <h6 className="mb-0">{t.stat_returned}</h6>
+        <h2 className="mb-0">{mask(stats.returned)}</h2>
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3}>
+    <Card className="bg-info text-white">
+      <Card.Body>
+        <h6 className="mb-0">{t.stat_amount}</h6>
+        <h2 className="mb-0">{maskMoney(stats.amount)}</h2>
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white d-flex justify-content-between align-items-center">
           <h3 className="mb-0">{t.title}</h3>
+            <Button
+    variant={showStats ? 'outline-secondary' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    {showStats ? '🙈' : '👁️'} {showStats ? t.hide_stats : t.show_stats}
+  </Button>
           <div className="d-flex gap-2">
             <Button variant="light" onClick={fetchData}>{t.refresh}</Button>
             <Button variant="success" onClick={openCreate}>+ {t.add}</Button>

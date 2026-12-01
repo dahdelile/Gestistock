@@ -166,7 +166,19 @@ const PurchasesPage = ({ user: userProp }) => {
   const { lang } = useLanguage();
   const t = I18N[lang] || I18N.fr;
   const cur = t.currency;
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
 
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
   const [loggedUser, setLoggedUser] = useState(userProp || null);
   const [userLoading, setUserLoading] = useState(!userProp);
 
@@ -502,17 +514,69 @@ const PurchasesPage = ({ user: userProp }) => {
         ))}
       </ToastContainer>
 
-      <Row className="mb-4">
-        <Col xs={3} md={3}><Card className="bg-warning text-white shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_daily}</h6><h2 className="mb-0">{Number(stats.dailyQuantity || 0).toLocaleString(t.locale)}</h2></div><FaCalendarDay size={40} /></Card.Body></Card></Col>
-        <Col xs={3} md={3}><Card className="bg-primary text-white shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_monthly}</h6><h2 className="mb-0">{Number(stats.monthlyQuantity || 0).toLocaleString(t.locale)}</h2></div><FaCalendarAlt size={40} /></Card.Body></Card></Col>
-        <Col xs={3} md={3}><Card className="bg-success text-white shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_total}</h6><h2 className="mb-0">{Number(stats.totalQuantity || 0).toLocaleString(t.locale)}</h2></div><FaShoppingCart size={40} /></Card.Body></Card></Col>
-        <Col xs={3} md={3}><Card className="bg-info text-white shadow-sm"><Card.Body className="d-flex justify-content-between align-items-center"><div><h6 className="mb-0">{t.stat_amount}</h6><h2 className="mb-0">{formatMoney(stats.totalAmount, cur)}</h2></div><FaCoins size={40} /></Card.Body></Card></Col>
-      </Row>
+      {/* BOUTON CACHER / AFFICHER */}
+
+
+<Row className="mb-4">
+  <Col xs={3} md={3}>
+    <Card className="bg-warning text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_daily}</h6>
+          <h2 className="mb-0">{mask(Number(stats.dailyQuantity || 0).toLocaleString(t.locale))}</h2>
+        </div>
+        <FaCalendarDay size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-primary text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_monthly}</h6>
+          <h2 className="mb-0">{mask(Number(stats.monthlyQuantity || 0).toLocaleString(t.locale))}</h2>
+        </div>
+        <FaCalendarAlt size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-success text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_total}</h6>
+          <h2 className="mb-0">{mask(Number(stats.totalQuantity || 0).toLocaleString(t.locale))}</h2>
+        </div>
+        <FaShoppingCart size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-info text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_amount}</h6>
+          <h2 className="mb-0">{showStats ? formatMoney(stats.totalAmount, cur) : '••••'}</h2>
+        </div>
+        <FaCoins size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
 
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h3 className="mb-0 d-flex align-items-center"><FaShoppingCart className="me-2" />{t.title}<Badge bg={isAdmin ? 'success' : canAdd ? 'warning' : 'secondary'} className="ms-2" style={{ fontSize: '0.6em' }}>{isAdmin ? <FaUserShield className="me-1" /> : <FaUser className="me-1" />}{roleBadgeLabel}</Badge></h3>
+            <Button
+    variant={showStats ? 'outline-info' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    <i className={`fas ${showStats ? 'fa-eye-slash' : 'fa-eye'} me-1`}></i>
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
             <div className="d-flex align-items-center gap-2">
               <Button variant="outline-success" onClick={exportAllPurchases} disabled={filteredPurchases.length === 0}><FaDownload className="me-1" /> {t.export}</Button>
               <Button variant="light" onClick={loadData} disabled={loading}><FaSyncAlt className={loading ? "spin" : ""} /> <span className="ms-2">{t.refresh}</span></Button>

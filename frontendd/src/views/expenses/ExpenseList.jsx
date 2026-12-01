@@ -9,7 +9,7 @@ import {
 } from 'react-bootstrap';
 import {
   FaFileInvoiceDollar, FaReceipt, FaCalendarAlt, FaTags,
-  FaPlus, FaEdit, FaTrash, FaSearch, FaTimes, FaLock
+ FaPlus, FaEdit, FaTrash, FaSearch, FaTimes, FaLock, FaEye, FaEyeSlash
 } from 'react-icons/fa';
 
 /* =========================================================
@@ -83,6 +83,10 @@ const todayValue = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+
+
+
+
 const getDateKey = (value) => {
   if (!value) return '';
   const text = String(value);
@@ -122,7 +126,20 @@ const isAdminRole = (r) => {
 const ExpensesPage = ({ user: userProp }) => {
   const { lang } = useLanguage();
   const t = I18N[lang];
+// ✅ Cacher / Afficher les chiffres - même clé que Produits / Achats / Ventes
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
 
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorKey, setErrorKey] = useState('');
@@ -329,45 +346,47 @@ const ExpensesPage = ({ user: userProp }) => {
   return (
     <div className="container-fluid py-4 expenses-compact" dir={t.dir} lang={lang}>
       {/* ====== STATISTIQUES : 3 en ligne horizontale sur mobile (4+4+4=12) ====== */}
-      <Row className="mb-4">
-        <Col xs={4} md={4}>
-          <Card className="bg-warning text-dark shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div>
-                <h6 className="mb-0">{t.stat_total}</h6>
-                <h2 className="mb-0">{formatMoney(stats.total)}</h2>
-                <small className="d-block" style={{ fontSize: '0.65rem' }}>{t.stat_total_sub}</small>
-              </div>
-              <FaReceipt size={32} />
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={4} md={4}>
-          <Card className="bg-info text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div>
-                <h6 className="mb-0">{t.stat_month}</h6>
-                <h2 className="mb-0">{formatMoney(stats.monthly)}</h2>
-                <small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.current_month}</small>
-              </div>
-              <FaCalendarAlt size={32} />
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={4} md={4}>
-          <Card className="bg-primary text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div>
-                <h6 className="mb-0">{t.stat_categories}</h6>
-                <h2 className="mb-0">{categories.length}</h2>
-                <small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.expense_types}</small>
-              </div>
-              <FaTags size={32} />
-            </Card.Body>
-          </Card>
-        </Col>
-      </Row>
+      {/* BOUTON CACHER / AFFICHER */}
 
+
+<Row className="mb-4">
+  <Col xs={4} md={4}>
+    <Card className="bg-warning text-dark shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_total}</h6>
+          <h2 className="mb-0">{showStats ? <>{formatMoney(stats.total)} <small>{t.currency}</small></> : '••••'}</h2>
+          <small className="d-block" style={{ fontSize: '0.65rem' }}>{t.stat_total_sub}</small>
+        </div>
+        <FaReceipt size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={4} md={4}>
+    <Card className="bg-info text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_month}</h6>
+          <h2 className="mb-0">{showStats ? <>{formatMoney(stats.monthly)} <small>{t.currency}</small></> : '••••'}</h2>
+          <small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.current_month}</small>
+        </div>
+        <FaCalendarAlt size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={4} md={4}>
+    <Card className="bg-primary text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_categories}</h6>
+          <h2 className="mb-0">{mask(categories.length)}</h2>
+          <small className="d-block" style={{ fontSize: '0.65rem', opacity: 0.9 }}>{t.expense_types}</small>
+        </div>
+        <FaTags size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
       {/* ====== CARTE PRINCIPALE ====== */}
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
@@ -376,12 +395,17 @@ const ExpensesPage = ({ user: userProp }) => {
               <FaFileInvoiceDollar className="me-2" />
               {t.title}
             </h3>
+             <Button
+    variant={showStats ? 'outline-secondary' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    {showStats ? <FaEyeSlash className="me-1" /> : <FaEye className="me-1" />}
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
             <div className="d-flex align-items-center gap-2">
-              {!userLoading && (
-                <Badge bg={roleBadgeBg} style={{ fontSize: '0.8rem' }}>
-                  {loggedUser?.email} — {roleLabel}
-                </Badge>
-              )}
+             
               {canAdd && (
                 <Button variant="success" onClick={handleOpenCreate}>
                   <FaPlus className="me-1" /> {t.add}

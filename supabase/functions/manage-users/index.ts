@@ -19,7 +19,6 @@ const response = (data: unknown, status = 200) =>
 
 const allowedRoles = ["admin", "manager", "cashier", "stock"];
 const allowedStatuses = ["active", "inactive"];
-
 const safeFields = "id,name,email,role,status,created_at";
 
 const errorDetails = (error: any) => ({
@@ -40,10 +39,10 @@ const isMissingAuthUser = (error: any) => {
   );
 };
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
-      status: 200,
+      status: 204,
       headers: {
         ...corsHeaders,
         "Access-Control-Max-Age": "86400",
@@ -52,14 +51,11 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== "POST") {
-    return response({ error: "Method not allowed" }, 405);
+    return response({ error: "Méthode non autorisée." }, 405);
   }
 
   try {
-    // ==========================================
-    // 1. CONFIGURATION SUPABASE
-    // ==========================================
-
+    // 1. Configuration
     const url = Deno.env.get("SUPABASE_URL");
 
     const anonKey =
@@ -69,23 +65,22 @@ Deno.serve(async (req) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
     if (!url || !anonKey || !serviceKey) {
-      console.error("Configuration Supabase manquante.");
+      console.error("Configuration manquante", {
+        url: !!url,
+        anonKey: !!anonKey,
+        serviceKey: !!serviceKey,
+      });
 
       return response({
-        error: "Server configuration missing",
+        error: "Configuration Supabase manquante.",
       }, 500);
     }
 
-    // ==========================================
-    // 2. VÉRIFIER LA SESSION
-    // ==========================================
-
+    // 2. Vérification de la session
     const authorization = req.headers.get("Authorization");
 
     if (!authorization?.startsWith("Bearer ")) {
-      return response({
-        error: "Session non autorisée.",
-      }, 401);
+      return response({ error: "Session non autorisée." }, 401);
     }
 
     const callerClient = createClient(url, anonKey, {
@@ -94,9 +89,7 @@ Deno.serve(async (req) => {
         autoRefreshToken: false,
       },
       global: {
-        headers: {
-          Authorization: authorization,
-        },
+        headers: { Authorization: authorization },
       },
     });
 
@@ -106,7 +99,7 @@ Deno.serve(async (req) => {
     } = await callerClient.auth.getUser();
 
     if (authError || !authData.user) {
-      console.error("AUTH ERROR:", authError?.message);
+      console.error("AUTH ERROR:", errorDetails(authError));
 
       return response({
         error: "Session invalide. Reconnectez-vous.",
@@ -115,10 +108,8 @@ Deno.serve(async (req) => {
 
     const authUserId = authData.user.id;
 
-    // ==========================================
-    // 3. CLIENT ADMINISTRATEUR
-    // ==========================================
-
+    // 3. Client administrateur
+    // IMPORTANT : serviceKey doit être la clé secrète du projet.
     const admin = createClient(url, serviceKey, {
       auth: {
         persistSession: false,
@@ -126,68 +117,57 @@ Deno.serve(async (req) => {
       },
     });
 
-    // ==========================================
-    // 4. VÉRIFIER LE PROFIL DU CONNECTÉ
-    // ==========================================
-
+    // 4. Vérification du profil avec la clé administrateur
     const {
       data: callerProfile,
-      error: callerProfileError,
+      error: profileError,
     } = await admin
       .from("profiles")
       .select("id,role,status")
       .eq("id", authUserId)
       .maybeSingle();
 
-    if (callerProfileError) {
-      console.error(
-        "PROFILE CHECK ERROR:",
-        errorDetails(callerProfileError),
-      );
+    if (profileError) {
+      console.error("PROFILE CHECK ERROR:", errorDetails(profileError));
 
       return response({
         error: "Impossible de vérifier votre profil.",
-        details: callerProfileError.message,
+        details: errorDetails(profileError),
       }, 500);
     }
 
     if (!callerProfile) {
       return response({
-        error: "Profil administrateur introuvable.",
+        error: "Profil introuvable pour cet utilisateur.",
+        auth_user_id: authUserId,
       }, 403);
     }
 
     if (callerProfile.status !== "active") {
-      return response({
-        error: "Votre compte est inactif.",
-      }, 403);
+      return response({ error: "Votre compte est inactif." }, 403);
     }
 
-    // ==========================================
-    // 5. LIRE LA REQUÊTE
-    // ==========================================
-
+    // 5. Lecture du corps de la requête
     let body: any;
 
     try {
       body = await req.json();
     } catch {
-      return response({
-        error: "Corps de requête JSON invalide.",
-      }, 400);
+      return response({ error: "JSON invalide." }, 400);
     }
 
     const { action, id, data } = body ?? {};
 
     if (typeof action !== "string") {
-      return response({
-        error: "Action obligatoire.",
-      }, 400);
+      return response({ error: "Action obligatoire." }, 400);
     }
 
-    // ==========================================
-    // 6. VÉRIFIER LES AUTORISATIONS
-    // ==========================================
+    // 6. Autorisations
+    if (
+      !["list", "create", "update", "delete"].includes(action)
+    ) {
+      return response({ error: "Action inconnue." }, 400);
+    }
 
     if (action !== "list" && callerProfile.role !== "admin") {
       return response({
@@ -196,14 +176,10 @@ Deno.serve(async (req) => {
     }
 
     // ==========================================
-    // ACTION LIST
+    // LIST
     // ==========================================
-
     if (action === "list") {
-      const {
-        data: users,
-        error,
-      } = await admin
+      const { data: users, error } = await admin
         .from("users")
         .select(safeFields)
         .order("created_at", { ascending: false });
@@ -213,21 +189,20 @@ Deno.serve(async (req) => {
 
         return response({
           error: "Impossible de récupérer les utilisateurs.",
-          details: error.message,
-          code: error.code,
+          details: errorDetails(error),
         }, 500);
       }
 
       return response({
+        success: true,
         data: users ?? [],
         count: users?.length ?? 0,
       });
     }
 
     // ==========================================
-    // ACTION CREATE
+    // CREATE
     // ==========================================
-
     if (action === "create") {
       if (
         typeof data?.name !== "string" ||
@@ -238,13 +213,13 @@ Deno.serve(async (req) => {
         !data.password
       ) {
         return response({
-          error: "الاسم والبريد وكلمة المرور مطلوبة.",
+          error: "Nom, email et mot de passe obligatoires.",
         }, 400);
       }
 
       if (data.password.length < 8) {
         return response({
-          error: "كلمة المرور يجب أن تكون 8 أحرف على الأقل.",
+          error: "Le mot de passe doit contenir au moins 8 caractères.",
         }, 400);
       }
 
@@ -254,48 +229,32 @@ Deno.serve(async (req) => {
       const status = data.status || "active";
 
       if (!allowedRoles.includes(role)) {
-        return response({
-          error: "الدور غير صالح.",
-        }, 400);
+        return response({ error: "Rôle invalide." }, 400);
       }
 
       if (!allowedStatuses.includes(status)) {
-        return response({
-          error: "الحالة غير صالحة.",
-        }, 400);
+        return response({ error: "Statut invalide." }, 400);
       }
 
-      // Créer le compte Auth
-      const {
-        data: authResult,
-        error: createAuthError,
-      } = await admin.auth.admin.createUser({
-        email,
-        password: data.password,
-        email_confirm: true,
-        user_metadata: {
-          name,
-          role,
-        },
-      });
+      const { data: authResult, error: authCreateError } =
+        await admin.auth.admin.createUser({
+          email,
+          password: data.password,
+          email_confirm: true,
+          user_metadata: { name, role },
+        });
 
-      if (createAuthError || !authResult.user) {
-        console.error(
-          "CREATE AUTH ERROR:",
-          errorDetails(createAuthError),
-        );
+      if (authCreateError || !authResult.user) {
+        console.error("CREATE AUTH ERROR:", errorDetails(authCreateError));
 
         return response({
-          error: createAuthError?.message ?? "Impossible de créer le compte Auth.",
+          error: authCreateError?.message ?? "Création Auth impossible.",
         }, 400);
       }
 
       const authId = authResult.user.id;
 
-      // Créer le profil
-      const {
-        error: profileError,
-      } = await admin
+      const { error: profileCreateError } = await admin
         .from("profiles")
         .upsert({
           id: authId,
@@ -304,30 +263,20 @@ Deno.serve(async (req) => {
           role,
           status,
           updated_at: new Date().toISOString(),
-        }, {
-          onConflict: "id",
-        });
+        }, { onConflict: "id" });
 
-      if (profileError) {
-        console.error(
-          "PROFILE CREATE ERROR:",
-          errorDetails(profileError),
-        );
+      if (profileCreateError) {
+        console.error("PROFILE CREATE ERROR:", errorDetails(profileCreateError));
 
         await admin.auth.admin.deleteUser(authId);
 
         return response({
-          error: "Impossible de créer le profil.",
-          details: profileError.message,
-          code: profileError.code,
+          error: "Création du profil impossible.",
+          details: errorDetails(profileCreateError),
         }, 500);
       }
 
-      // Créer l'utilisateur
-      const {
-        data: newUser,
-        error: userError,
-      } = await admin
+      const { data: newUser, error: userCreateError } = await admin
         .from("users")
         .insert({
           auth_user_id: authId,
@@ -339,19 +288,15 @@ Deno.serve(async (req) => {
         .select(safeFields)
         .single();
 
-      if (userError) {
-        console.error(
-          "USER CREATE ERROR:",
-          errorDetails(userError),
-        );
+      if (userCreateError) {
+        console.error("USER CREATE ERROR:", errorDetails(userCreateError));
 
         await admin.from("profiles").delete().eq("id", authId);
         await admin.auth.admin.deleteUser(authId);
 
         return response({
-          error: "Impossible de créer l'utilisateur.",
-          details: userError.message,
-          code: userError.code,
+          error: "Création utilisateur impossible.",
+          details: errorDetails(userCreateError),
         }, 500);
       }
 
@@ -363,9 +308,8 @@ Deno.serve(async (req) => {
     }
 
     // ==========================================
-    // ACTION UPDATE
+    // UPDATE
     // ==========================================
-
     if (action === "update") {
       if (
         id === undefined ||
@@ -379,10 +323,7 @@ Deno.serve(async (req) => {
         }, 400);
       }
 
-      const {
-        data: target,
-        error: targetError,
-      } = await admin
+      const { data: target, error: targetError } = await admin
         .from("users")
         .select("id,auth_user_id,name,email,role,status")
         .eq("id", id)
@@ -390,13 +331,15 @@ Deno.serve(async (req) => {
 
       if (targetError) {
         console.error("UPDATE TARGET ERROR:", errorDetails(targetError));
-        throw targetError;
+
+        return response({
+          error: "Lecture utilisateur impossible.",
+          details: errorDetails(targetError),
+        }, 500);
       }
 
       if (!target) {
-        return response({
-          error: "Utilisateur introuvable.",
-        }, 404);
+        return response({ error: "Utilisateur introuvable." }, 404);
       }
 
       if (!target.auth_user_id) {
@@ -406,36 +349,28 @@ Deno.serve(async (req) => {
       }
 
       if (data.role !== undefined && !allowedRoles.includes(data.role)) {
-        return response({
-          error: "Rôle invalide.",
-        }, 400);
+        return response({ error: "Rôle invalide." }, 400);
       }
 
       if (
         data.status !== undefined &&
         !allowedStatuses.includes(data.status)
       ) {
-        return response({
-          error: "Statut invalide.",
-        }, 400);
+        return response({ error: "Statut invalide." }, 400);
       }
 
       if (
         data.name !== undefined &&
         (typeof data.name !== "string" || !data.name.trim())
       ) {
-        return response({
-          error: "Nom obligatoire.",
-        }, 400);
+        return response({ error: "Nom obligatoire." }, 400);
       }
 
       if (
         data.email !== undefined &&
         (typeof data.email !== "string" || !data.email.trim())
       ) {
-        return response({
-          error: "Email obligatoire.",
-        }, 400);
+        return response({ error: "Email obligatoire." }, 400);
       }
 
       if (
@@ -474,21 +409,12 @@ Deno.serve(async (req) => {
 
       const updates: Record<string, unknown> = {};
 
-      if (data.name !== undefined) {
-        updates.name = data.name.trim();
-      }
-
+      if (data.name !== undefined) updates.name = data.name.trim();
       if (data.email !== undefined) {
         updates.email = data.email.trim().toLowerCase();
       }
-
-      if (data.role !== undefined) {
-        updates.role = data.role;
-      }
-
-      if (data.status !== undefined) {
-        updates.status = data.status;
-      }
+      if (data.role !== undefined) updates.role = data.role;
+      if (data.status !== undefined) updates.status = data.status;
 
       if (Object.keys(updates).length === 0 && !data.password) {
         return response({
@@ -501,30 +427,20 @@ Deno.serve(async (req) => {
       const nextRole = String(updates.role ?? target.role);
       const nextStatus = String(updates.status ?? target.status);
 
-      // Vérifier que le compte Auth existe
-      const {
-        data: existingAuth,
-        error: authLookupError,
-      } = await admin.auth.admin.getUserById(target.auth_user_id);
+      const { data: existingAuth, error: authLookupError } =
+        await admin.auth.admin.getUserById(target.auth_user_id);
 
       if (authLookupError || !existingAuth.user) {
-        console.error("UPDATE AUTH LOOKUP ERROR:", authLookupError?.message);
-
         return response({
-          error: "Le compte Auth de cet utilisateur est introuvable.",
+          error: "Compte Auth introuvable.",
           details: authLookupError?.message ?? null,
         }, 404);
       }
 
       const authUpdates: Record<string, unknown> = {};
 
-      if (data.email !== undefined) {
-        authUpdates.email = nextEmail;
-      }
-
-      if (data.password) {
-        authUpdates.password = data.password;
-      }
+      if (data.email !== undefined) authUpdates.email = nextEmail;
+      if (data.password) authUpdates.password = data.password;
 
       if (data.name !== undefined || data.role !== undefined) {
         authUpdates.user_metadata = {
@@ -540,30 +456,19 @@ Deno.serve(async (req) => {
           authUpdates,
         );
 
-        if (error) {
-          console.error("AUTH UPDATE ERROR:", errorDetails(error));
-          throw error;
-        }
+        if (error) throw error;
       }
 
-      const {
-        data: updatedUser,
-        error: updateError,
-      } = await admin
+      const { data: updatedUser, error: updateError } = await admin
         .from("users")
         .update(updates)
         .eq("id", id)
         .select(safeFields)
         .single();
 
-      if (updateError) {
-        console.error("USER UPDATE ERROR:", errorDetails(updateError));
-        throw updateError;
-      }
+      if (updateError) throw updateError;
 
-      const {
-        error: profileError,
-      } = await admin
+      const { error: profileSyncError } = await admin
         .from("profiles")
         .upsert({
           id: target.auth_user_id,
@@ -572,16 +477,14 @@ Deno.serve(async (req) => {
           role: nextRole,
           status: nextStatus,
           updated_at: new Date().toISOString(),
-        }, {
-          onConflict: "id",
-        });
+        }, { onConflict: "id" });
 
-      if (profileError) {
-        console.error("PROFILE SYNC ERROR:", errorDetails(profileError));
+      if (profileSyncError) {
+        console.error("PROFILE SYNC ERROR:", errorDetails(profileSyncError));
 
         return response({
-          error: "Utilisateur modifié, mais synchronisation du profil impossible.",
-          details: profileError.message,
+          error: "Utilisateur modifié, mais profil non synchronisé.",
+          details: errorDetails(profileSyncError),
         }, 500);
       }
 
@@ -593,49 +496,37 @@ Deno.serve(async (req) => {
     }
 
     // ==========================================
-    // ACTION DELETE
+    // DELETE
     // ==========================================
-
     if (action === "delete") {
       if (id === undefined || id === null) {
         return response({
-          error: "Identifiant utilisateur obligatoire.",
+          error: "Identifiant obligatoire.",
         }, 400);
       }
 
-      // 1. Récupérer l'utilisateur
-      const {
-        data: target,
-        error: targetError,
-      } = await admin
+      const { data: target, error: targetError } = await admin
         .from("users")
         .select("id,auth_user_id,role,status")
         .eq("id", id)
         .maybeSingle();
 
-      if (targetError) {
-        console.error("DELETE TARGET ERROR:", errorDetails(targetError));
-        throw targetError;
-      }
+      if (targetError) throw targetError;
 
       if (!target) {
-        return response({
-          error: "Utilisateur introuvable.",
-        }, 404);
+        return response({ error: "Utilisateur introuvable." }, 404);
       }
 
       const targetAuthId = target.auth_user_id
         ? String(target.auth_user_id)
         : null;
 
-      // 2. Empêcher l'auto-suppression
       if (targetAuthId === authUserId) {
         return response({
           error: "Vous ne pouvez pas supprimer votre propre compte.",
         }, 400);
       }
 
-      // 3. Protéger le dernier administrateur actif
       if (target.role === "admin" && target.status === "active") {
         const { count, error } = await admin
           .from("users")
@@ -652,88 +543,47 @@ Deno.serve(async (req) => {
         }
       }
 
-      // 4. Vérifier puis supprimer le compte Auth s'il existe
       if (targetAuthId) {
-        const {
-          data: authTarget,
-          error: authLookupError,
-        } = await admin.auth.admin.getUserById(targetAuthId);
+        const { error: authDeleteError } =
+          await admin.auth.admin.deleteUser(targetAuthId);
 
-        if (authLookupError && !isMissingAuthUser(authLookupError)) {
-          console.error("AUTH LOOKUP ERROR:", errorDetails(authLookupError));
-
+        if (authDeleteError && !isMissingAuthUser(authDeleteError)) {
           return response({
-            error: "Impossible de vérifier le compte Auth.",
-            details: authLookupError.message,
+            error: "Suppression du compte Auth impossible.",
+            details: errorDetails(authDeleteError),
           }, 500);
         }
 
-        if (authTarget?.user) {
-          const { error: authDeleteError } =
-            await admin.auth.admin.deleteUser(targetAuthId);
-
-          if (authDeleteError && !isMissingAuthUser(authDeleteError)) {
-            console.error("AUTH DELETE ERROR:", errorDetails(authDeleteError));
-
-            return response({
-              error: "Impossible de supprimer le compte Auth.",
-              details: authDeleteError.message,
-            }, 500);
-          }
-        }
-      }
-
-      // 5. Supprimer le profil s'il existe
-      if (targetAuthId) {
         const { error: profileDeleteError } = await admin
           .from("profiles")
           .delete()
           .eq("id", targetAuthId);
 
         if (profileDeleteError) {
-          console.error(
-            "PROFILE DELETE ERROR:",
-            errorDetails(profileDeleteError),
-          );
-
           return response({
-            error: "Impossible de supprimer le profil.",
-            details: profileDeleteError.message,
+            error: "Suppression du profil impossible.",
+            details: errorDetails(profileDeleteError),
           }, 500);
         }
       }
 
-      // 6. Supprimer la ligne dans users
-      const {
-        error: userDeleteError,
-      } = await admin
+      const { error: userDeleteError } = await admin
         .from("users")
         .delete()
         .eq("id", id);
 
       if (userDeleteError) {
-        console.error("USER DELETE ERROR:", errorDetails(userDeleteError));
-
         return response({
-          error: "Impossible de supprimer l'enregistrement utilisateur.",
-          details: userDeleteError.message,
+          error: "Suppression utilisateur impossible.",
+          details: errorDetails(userDeleteError),
         }, 500);
       }
-
-      console.log("USER DELETED:", {
-        userId: id,
-        authUserId: targetAuthId,
-      });
 
       return response({
         success: true,
         message: "Utilisateur supprimé avec succès.",
       });
     }
-
-    return response({
-      error: "Action inconnue.",
-    }, 400);
 
   } catch (error) {
     console.error("MANAGE USERS ERROR:", errorDetails(error));

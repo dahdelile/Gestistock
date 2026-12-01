@@ -11,8 +11,10 @@ const readLang = () => {
     return 'fr';
   }
 };
+
 const translations = {
   fr: {
+    // Navigation / Sidebar
     accueil: 'Accueil',
     produits: 'Produits',
     produit: 'Produit',
@@ -38,7 +40,16 @@ const translations = {
     depenses: 'Dépenses',
     expense: 'Dépense',
     caisse: 'Caisse',
-    Dépôts: 'Dépôts',
+
+    // Dépôts - TOUTES les variantes pour ne plus rater la traduction
+    deposits: 'Dépôts',
+    depots: 'Dépôts',
+    Depots: 'Dépôts',
+    'Dépôts': 'Dépôts',
+    depot: 'Dépôt',
+    deposits_title: 'Dépôts / Wadiaa',
+    deposits_subtitle: 'Marchandises et montants laissés au magasin.',
+
     rapports: 'Rapports',
     rapport: 'Les rapports',
     stockActuel: 'Stock actuel',
@@ -63,6 +74,7 @@ const translations = {
     noModule: 'Aucun module trouvé',
   },
   ar: {
+    // Navigation / Sidebar
     accueil: 'الرئيسية',
     produits: 'المنتجات',
     produit: 'المنتج',
@@ -88,8 +100,16 @@ const translations = {
     depenses: 'المصاريف',
     expense: 'المصاريف',
     caisse: 'الصندوق',
+
+    // Dépôts - TOUTES les variantes en arabe
     deposits: 'الوديعة',
-    Dépôts: 'الوديعة',
+    depots: 'الوديعة',
+    Depots: 'الوديعة',
+    'Dépôts': 'الوديعة',
+    depot: 'الوديعة',
+    deposits_title: 'الوديعة',
+    deposits_subtitle: 'البضاعة والمبالغ الموضوعة عند المحل.',
+
     rapports: 'التقارير',
     rapport: 'التقارير',
     stockActuel: 'المخزون الحالي',
@@ -116,7 +136,12 @@ const translations = {
 };
 
 const LanguageContext = createContext({
-  lang: 'fr', dir: 'ltr', isRTL: false, setLang: () => {}, toggleLang: () => {}, t: (key) => key,
+  lang: 'fr',
+  dir: 'ltr',
+  isRTL: false,
+  setLang: () => {},
+  toggleLang: () => {},
+  t: (key) => key,
 });
 
 export const LanguageProvider = ({ children }) => {
@@ -125,21 +150,36 @@ export const LanguageProvider = ({ children }) => {
   const setLang = useCallback((next) => {
     if (SUPPORTED.includes(next)) setLangState(next);
   }, []);
+
   const toggleLang = useCallback(() => {
     setLangState((c) => (c === 'fr' ? 'ar' : 'fr'));
   }, []);
 
-  // 👇 AJOUT : la fonction t qui manquait
-  const t = useCallback((key) => {
-    return translations[lang]?.[key] || key;
-  }, [lang]);
+  // Fonction t qui manquait avant
+  const t = useCallback(
+    (key) => {
+      if (!key) return '';
+      // 1. Traduction exacte
+      if (translations[lang]?.[key]) return translations[lang][key];
+      // 2. Essai sans accent / minuscule pour Dépôts -> deposits
+      const normalized = String(key).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (translations[lang]?.[normalized]) return translations[lang][normalized];
+      // 3. Sinon on retourne la clé
+      return key;
+    },
+    [lang]
+  );
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    // 👇 CORRECTION SIDEBAR : on laisse toujours LTR pour que la sidebar reste à gauche
+    // CORRECTION SIDEBAR : toujours LTR pour que la sidebar reste à gauche
     // même en arabe. Le texte arabe reste en arabe, juste la mise en page ne bouge pas.
     document.documentElement.dir = 'ltr';
-    try { localStorage.setItem(LANG_KEY, lang); } catch {}
+    document.body.dir = 'ltr';
+    document.body.style.direction = 'ltr';
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {}
   }, [lang]);
 
   useEffect(() => {
@@ -153,11 +193,11 @@ export const LanguageProvider = ({ children }) => {
   const value = useMemo(
     () => ({
       lang,
-      dir: 'ltr', // 👇 toujours ltr pour garder la sidebar à gauche
-      isRTL: lang === 'ar',
+      dir: 'ltr', // toujours ltr pour garder la sidebar à gauche
+      isRTL: false, // on ne bascule jamais la mise en page
       setLang,
       toggleLang,
-      t, // 👇 maintenant t existe
+      t,
     }),
     [lang, setLang, toggleLang, t]
   );

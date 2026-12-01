@@ -1,4 +1,3 @@
-// src/pages/PurchasesPage.jsx
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { purchasesApi, suppliersApi, productsApi, categoriesApi } from '../../api';
 import { useLanguage } from '../../context/LanguageContext';
@@ -13,9 +12,6 @@ import {
   FaTimes, FaInfoCircle, FaSyncAlt, FaUser, FaUserShield
 } from 'react-icons/fa';
 
-/* =========================================================
-   TRADUCTIONS / الترجمة
-========================================================= */
 const I18N = {
   fr: {
     dir: 'ltr', locale: 'fr-FR', currency: 'MRU',
@@ -45,6 +41,14 @@ const I18N = {
     f_category: 'Catégorie', f_category_ph: 'Sélectionner une catégorie',
     f_subcategory: 'Sous-catégorie', f_subcategory_ph: 'Sélectionner une sous-catégorie',
     f_qty: 'Quantité', f_price: 'Prix unitaire (MRU)', btn_add: 'Ajouter',
+    f_condition: 'État / Condition',
+    condition_new: 'Neuf',
+    condition_used: 'Occasion',
+    condition_ph: 'Choisir l’état',
+    th_condition: 'État',
+    // FILTRE
+    filter_condition: 'Filtre : État',
+    all_conditions: 'Tous : Neuf + Occasion',
     cart_empty: 'Aucun produit ajouté pour le moment.', cart_product: 'Produit', cart_subtotal: 'Sous-total',
     cart_action: 'Action', cart_total: 'Total de la commande', cart_distinct: (n) => `${n} produit(s) différent(s)`,
     cancel: 'Annuler', save: 'Enregistrer l’achat', save_edit: 'Enregistrer les modifications', saving: 'Enregistrement...',
@@ -90,6 +94,14 @@ const I18N = {
     f_category: 'الفئة', f_category_ph: 'اختر فئة',
     f_subcategory: 'الفئة الفرعية', f_subcategory_ph: 'اختر فئة فرعية',
     f_qty: 'الكمية', f_price: 'سعر الوحدة (أوقية)', btn_add: 'إضافة',
+    f_condition: 'الحالة',
+    condition_new: 'جديد',
+    condition_used: 'مستعملة',
+    condition_ph: 'اختر الحالة',
+    th_condition: 'الحالة',
+    // الفلتر
+    filter_condition: 'فلتر : الحالة',
+    all_conditions: 'الكل : جديد + مستعملة',
     cart_empty: 'لم تُضف أي منتجات بعد.', cart_product: 'المنتج', cart_subtotal: 'المجموع الفرعي',
     cart_action: 'إجراء', cart_total: 'إجمالي الطلبية', cart_distinct: (n) => `${n} منتج مختلف`,
     cancel: 'إلغاء', save: 'حفظ الشراء', save_edit: 'حفظ التعديلات', saving: 'جارٍ الحفظ...',
@@ -109,85 +121,79 @@ const I18N = {
   },
 };
 
-/* =========================================================
-   UTILITAIRES
-========================================================= */
 const emptyForm = () => ({ purchase_number: '', supplier_id: '', notes: '' });
-const emptyItem = () => ({ category_id: '', subcategory_id: '', quantity: 1, unit_price: '' });
+const emptyItem = () => ({ category_id: '', subcategory_id: '', quantity: 1, unit_price: '', condition: 'new' });
 
 const formatMoney = (value, cur = 'MRU') => {
   const n = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value) || 0);
   return `${n} ${cur}`;
 };
-
 const formatDate = (value, locale) => {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleDateString(locale);
 };
-
 const getRows = (response) => {
   if (Array.isArray(response)) return response;
   if (Array.isArray(response?.data)) return response.data;
   if (Array.isArray(response?.data?.data)) return response.data.data;
   return [];
 };
-
 const getPurchaseItems = (purchase) => purchase?.purchase_items || purchase?.items || [];
-
 const getSupplierName = (purchase, suppliers = [], fallback = 'Fournisseur non renseigné') => {
   const supplier = purchase?.suppliers || suppliers.find((item) => String(item.id) === String(purchase?.supplier_id));
   return supplier?.name || fallback;
 };
-
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
-
-/* =========================================================
-   PERMISSIONS — Admin tout, Gérant voir+ajouter+modifier, PAS supprimer
-========================================================= */
 const normalizeRole = (r) => String(r || '').trim().toLowerCase();
 const isAdminRole = (role) => ['admin', 'administrateur', 'administrator'].includes(normalizeRole(role));
 
-/* =========================================================
-   COMPOSANT PRINCIPAL
-========================================================= */
+// Normalise la condition pour le filtre : new / used
+const normalizeCondition = (c) => {
+  const v = String(c || 'new').toLowerCase().trim();
+  if (v === 'used' || v === 'occasion' || v === 'مستعملة' || v === 'مستعمل' || v === 'used') return 'used';
+  return 'new';
+};
+const getConditionLabel = (condition, t) => {
+  return normalizeCondition(condition) === 'used' ? t.condition_used : t.condition_new;
+};
+const getConditionTone = (condition) => {
+  return normalizeCondition(condition) === 'used' ? 'warning' : 'success';
+};
+
 const PurchasesPage = ({ user: userProp }) => {
   const { lang } = useLanguage();
-  const t = I18N[lang];
+  const t = I18N[lang] || I18N.fr;
   const cur = t.currency;
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
 
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
   const [loggedUser, setLoggedUser] = useState(userProp || null);
   const [userLoading, setUserLoading] = useState(!userProp);
 
   useEffect(() => {
-    if (userProp?.role) {
-      setLoggedUser(userProp);
-      setUserLoading(false);
-      return;
-    }
+    if (userProp?.role) { setLoggedUser(userProp); setUserLoading(false); return; }
     let alive = true;
     const load = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.user) { if (alive) setUserLoading(false); return; }
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role, status, name')
-          .eq('id', session.user.id)
-          .maybeSingle();
+        const { data: profile } = await supabase.from('profiles').select('role, status, name').eq('id', session.user.id).maybeSingle();
         const metaRole = session.user.user_metadata?.role;
         if (!alive) return;
-        setLoggedUser({
-          id: session.user.id,
-          email: session.user.email,
-          name: profile?.name || session.user.user_metadata?.name || session.user.email,
-          role: normalizeRole(profile?.role || metaRole || 'cashier'),
-          status: profile?.status || 'active',
-        });
-      } catch (e) {
-        console.error(e);
-      }
+        setLoggedUser({ id: session.user.id, email: session.user.email, name: profile?.name || session.user.user_metadata?.name || session.user.email, role: normalizeRole(profile?.role || metaRole || 'cashier'), status: profile?.status || 'active' });
+      } catch (e) { console.error(e); }
       if (alive) setUserLoading(false);
     };
     load();
@@ -199,30 +205,25 @@ const PurchasesPage = ({ user: userProp }) => {
   const canAdd = isAdmin || userRole === 'manager' || userRole === 'stock';
   const canEdit = isAdmin || userRole === 'manager' || userRole === 'stock';
   const canDelete = isAdmin;
-  const canView = !!loggedUser || true;
 
   const [purchases, setPurchases] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [conditionFilter, setConditionFilter] = useState('all'); // NOUVEAU : all / new / used
   const [startDateFilter, setStartDateFilter] = useState('');
   const [endDateFilter, setEndDateFilter] = useState('');
-
   const [showForm, setShowForm] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
-
   const [editingPurchase, setEditingPurchase] = useState(null);
   const [selectedPurchase, setSelectedPurchase] = useState(null);
   const [purchaseToDelete, setPurchaseToDelete] = useState(null);
-
   const [form, setForm] = useState(emptyForm);
   const [currentItem, setCurrentItem] = useState(emptyItem);
   const [cart, setCart] = useState([]);
@@ -231,19 +232,14 @@ const PurchasesPage = ({ user: userProp }) => {
   const showToast = useCallback((message, variant = 'success') => {
     const newToast = { id: Date.now(), message, variant };
     setToasts((prev) => [...prev, newToast]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((tt) => tt.id !== newToast.id));
-    }, 5000);
+    setTimeout(() => { setToasts((prev) => prev.filter((tt) => tt.id !== newToast.id)); }, 5000);
   }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [purchaseResponse, supplierResponse, productResponse, categoryResponse] = await Promise.all([
-        purchasesApi.getAll(),
-        suppliersApi.getAll(),
-        productsApi.getAll(),
-        categoriesApi.getAll(),
+        purchasesApi.getAll(), suppliersApi.getAll(), productsApi.getAll(), categoriesApi.getAll(),
       ]);
       setPurchases(getRows(purchaseResponse));
       setSuppliers(getRows(supplierResponse));
@@ -252,9 +248,7 @@ const PurchasesPage = ({ user: userProp }) => {
     } catch (error) {
       console.error('Erreur de chargement des achats :', error);
       showToast(t.err_load, 'danger');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, [showToast, t.err_load]);
 
   useEffect(() => { loadData(); }, [loadData]);
@@ -263,26 +257,23 @@ const PurchasesPage = ({ user: userProp }) => {
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     let totalAmount = 0, monthlyAmount = 0, dailyAmount = 0, totalQuantity = 0, monthlyQuantity = 0, dailyQuantity = 0;
-
     purchases.forEach((purchase) => {
       if (String(purchase.status || '').toLowerCase() === 'cancelled') return;
       const amount = Number(purchase.total || 0);
       const itemsQuantity = getPurchaseItems(purchase).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
       totalAmount += amount; totalQuantity += itemsQuantity;
-
       const rawDate = purchase.purchase_date || purchase.created_at;
       if (!rawDate) return;
       const date = new Date(rawDate);
       if (Number.isNaN(date.getTime())) return;
       const purchaseDay = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-
       if (date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()) { monthlyAmount += amount; monthlyQuantity += itemsQuantity; }
       if (purchaseDay === todayStr) { dailyAmount += amount; dailyQuantity += itemsQuantity; }
     });
-
     return { count: purchases.length, totalQuantity, dailyQuantity, monthlyQuantity, totalAmount, monthlyAmount, dailyAmount };
   }, [purchases]);
 
+  // FILTRE AVEC CONDITION
   const filteredPurchases = useMemo(() => {
     const query = search.trim().toLowerCase();
     return purchases.filter((purchase) => {
@@ -294,24 +285,29 @@ const PurchasesPage = ({ user: userProp }) => {
       const purchaseDateStr = String(purchase.purchase_date || purchase.created_at || '').slice(0, 10);
       const matchesStart = !startDateFilter || purchaseDateStr >= startDateFilter;
       const matchesEnd = !endDateFilter || purchaseDateStr <= endDateFilter;
-      return matchesSearch && matchesStatus && matchesStart && matchesEnd;
+      // NOUVEAU : filtre par الحالة - si l'achat contient au moins 1 article avec cette condition, on l'affiche
+      let matchesCondition = true;
+      if (conditionFilter !== 'all') {
+        const items = getPurchaseItems(purchase);
+        // Si pas d'items détaillés, on considère que c'est 'new' (ancien achat)
+        if (items.length === 0) {
+          matchesCondition = conditionFilter === 'new';
+        } else {
+          matchesCondition = items.some((it) => normalizeCondition(it.condition) === conditionFilter);
+        }
+      }
+      return matchesSearch && matchesStatus && matchesStart && matchesEnd && matchesCondition;
     });
-  }, [purchases, suppliers, search, statusFilter, startDateFilter, endDateFilter, t.supplier_none]);
+  }, [purchases, suppliers, search, statusFilter, conditionFilter, startDateFilter, endDateFilter, t.supplier_none]);
 
   const cartTotal = useMemo(() => cart.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.unit_price || 0), 0), [cart]);
-  const hasFilters = Boolean(search || statusFilter !== 'all' || startDateFilter || endDateFilter);
-  const resetFilters = () => { setSearch(''); setStatusFilter('all'); setStartDateFilter(''); setEndDateFilter(''); };
-
+  const hasFilters = Boolean(search || statusFilter !== 'all' || conditionFilter !== 'all' || startDateFilter || endDateFilter);
+  const resetFilters = () => { setSearch(''); setStatusFilter('all'); setConditionFilter('all'); setStartDateFilter(''); setEndDateFilter(''); };
   const resetForm = () => { setForm(emptyForm()); setCurrentItem(emptyItem()); setCart([]); setEditingPurchase(null); };
-  const openCreateForm = () => {
-    if (!canAdd) { showToast(t.err_forbidden_add, 'danger'); return; }
-    resetForm(); setShowForm(true);
-  };
+  const openCreateForm = () => { if (!canAdd) { showToast(t.err_forbidden_add, 'danger'); return; } resetForm(); setShowForm(true); };
   const closeForm = () => { if (saving) return; setShowForm(false); resetForm(); };
   const updateForm = (e) => { const { name, value } = e.target; setForm((prev) => ({ ...prev, [name]: value })); };
 
-  // ===== ✅ FIX CATÉGORIE → SOUS-CATÉGORIE =====
-  // Catégories parentes = celles sans parent
   const parentCategories = useMemo(() => {
     return categories.filter((c) => {
       const parentId = c.parent_id ?? c.category_id ?? c.parent_category_id ?? c.parentId;
@@ -320,22 +316,11 @@ const PurchasesPage = ({ user: userProp }) => {
   }, [categories]);
 
   const selectedCategory = categories.find((c) => String(c.id) === String(currentItem.category_id));
-
   const availableSubcategories = useMemo(() => {
     if (!currentItem.category_id) return [];
-    // Cas A : imbriquées dans la catégorie
-    const nested = selectedCategory?.sous_categories
-      || selectedCategory?.subcategories
-      || selectedCategory?.sub_categories
-      || selectedCategory?.children
-      || [];
-    if (nested.length > 0) {
-      return nested.filter((sub) => !sub.status || sub.status === 'active');
-    }
-    // Cas B : même table categories avec parent_id
-    return categories.filter((c) =>
-      String(c.parent_id ?? c.category_id ?? c.parent_category_id ?? c.parentId) === String(currentItem.category_id)
-    ).filter((sub) => !sub.status || sub.status === 'active');
+    const nested = selectedCategory?.sous_categories || selectedCategory?.subcategories || selectedCategory?.sub_categories || selectedCategory?.children || [];
+    if (nested.length > 0) return nested.filter((sub) => !sub.status || sub.status === 'active');
+    return categories.filter((c) => String(c.parent_id ?? c.category_id ?? c.parent_category_id ?? c.parentId) === String(currentItem.category_id)).filter((sub) => !sub.status || sub.status === 'active');
   }, [currentItem.category_id, selectedCategory, categories]);
 
   const updateCurrentItem = (e) => {
@@ -355,24 +340,38 @@ const PurchasesPage = ({ user: userProp }) => {
     const unitPrice = Number(currentItem.unit_price);
     if (!Number.isFinite(quantity) || quantity <= 0) return showToast(t.warn_qty, 'warning');
     if (!Number.isFinite(unitPrice) || unitPrice < 0) return showToast(t.warn_price, 'warning');
-
-    const key = `${category.id}-${subcategory.id}`;
-    const existingIndex = cart.findIndex((item) => `${item.category_id}-${item.subcategory_id}` === key);
+    const condition = currentItem.condition || 'new';
+    const key = `${category.id}-${subcategory.id}-${condition}`;
+    const existingIndex = cart.findIndex((item) => `${item.category_id}-${item.subcategory_id}-${item.condition || 'new'}` === key);
     if (existingIndex >= 0) {
-      setCart((prev) => prev.map((item, index) => index === existingIndex
-        ? { ...item, quantity: Number(item.quantity) + quantity, unit_price: unitPrice, total: (Number(item.quantity) + quantity) * unitPrice }
-        : item));
+      setCart((prev) => prev.map((item, index) => index === existingIndex ? { ...item, quantity: Number(item.quantity) + quantity, unit_price: unitPrice, total: (Number(item.quantity) + quantity) * unitPrice } : item));
     } else {
-      const product = products.find((p) => String(p.category_id) === String(category.id) && String(p.subcategory_id) === String(subcategory.id));
-      setCart((prev) => [...prev, {
-        product_id: product?.id || '', category_id: category.id, subcategory_id: subcategory.id,
-        product_name: subcategory.name, quantity, unit_price: unitPrice, total: quantity * unitPrice
-      }]);
+     const expectedCondition = condition === 'used' ? 'used' : 'new';
+
+const product = products.find((p) => {
+  if (
+    String(p.category_id) !== String(category.id) ||
+    String(p.subcategory_id) !== String(subcategory.id) ||
+    p.status === 'inactive'
+  ) {
+    return false;
+  }
+
+  const productCondition =
+    p.status === 'occasion'
+      ? 'used'
+      : p.status === 'neuf'
+        ? 'new'
+        : (p.condition || 'new');
+
+  return productCondition === expectedCondition;
+});
+      setCart((prev) => [...prev, { product_id: product?.id || '', category_id: category.id, subcategory_id: subcategory.id, product_name: subcategory.name, quantity, unit_price: unitPrice, total: quantity * unitPrice, condition }]);
     }
-    setCurrentItem({ ...emptyItem(), quantity: 1 });
+    setCurrentItem({ ...emptyItem(), quantity: 1, condition: 'new' });
   };
 
-  const removeCartItem = (key) => setCart((prev) => prev.filter((item) => `${item.category_id}-${item.subcategory_id}` !== String(key)));
+  const removeCartItem = (key) => setCart((prev) => prev.filter((item) => `${item.category_id}-${item.subcategory_id}-${item.condition || 'new'}` !== String(key)));
 
   const openEditForm = (purchase) => {
     if (!canEdit) { showToast(t.err_forbidden, 'danger'); return; }
@@ -385,6 +384,7 @@ const PurchasesPage = ({ user: userProp }) => {
         product_id: item.product_id, category_id: product?.category_id || '', subcategory_id: product?.subcategory_id || '',
         product_name: product?.name || t.product_unknown, quantity: Number(item.quantity || 1),
         unit_price: Number(item.unit_price || 0), total: Number(item.total) || Number(item.quantity || 0) * Number(item.unit_price || 0),
+        condition: normalizeCondition(item.condition),
       };
     }));
     setCurrentItem(emptyItem());
@@ -404,6 +404,7 @@ const PurchasesPage = ({ user: userProp }) => {
         category_id: Number(item.category_id), subcategory_id: Number(item.subcategory_id),
         quantity: Number(item.quantity), unit_price: Number(item.unit_price),
         total: Number(item.quantity) * Number(item.unit_price),
+        condition: item.condition || 'new',
       })),
     };
     try {
@@ -422,10 +423,7 @@ const PurchasesPage = ({ user: userProp }) => {
     } finally { setSaving(false); }
   };
 
-  const confirmDelete = (purchase) => {
-    if (!canDelete) { showToast(t.err_forbidden, 'danger'); return; }
-    setPurchaseToDelete(purchase); setShowDelete(true);
-  };
+  const confirmDelete = (purchase) => { if (!canDelete) { showToast(t.err_forbidden, 'danger'); return; } setPurchaseToDelete(purchase); setShowDelete(true); };
   const deletePurchase = async () => {
     if (!purchaseToDelete) return;
     if (!canDelete) { showToast(t.err_forbidden, 'danger'); return; }
@@ -434,10 +432,7 @@ const PurchasesPage = ({ user: userProp }) => {
       await purchasesApi.deletePurchase(purchaseToDelete.id, purchaseToDelete.purchase_items || purchaseToDelete.items);
       setShowDelete(false); setPurchaseToDelete(null);
       showToast(t.ok_deleted, 'success'); await loadData();
-    } catch (error) {
-      console.error('Erreur:', error);
-      showToast(error?.message || t.err_delete, 'danger');
-    } finally { setDeleting(false); }
+    } catch (error) { console.error('Erreur:', error); showToast(error?.message || t.err_delete, 'danger'); } finally { setDeleting(false); }
   };
 
   const openPurchaseDetails = (purchase) => { setSelectedPurchase(purchase); setShowDetails(true); };
@@ -447,15 +442,15 @@ const PurchasesPage = ({ user: userProp }) => {
     const supplierName = getSupplierName(purchase, suppliers, t.supplier_none);
     const rows = items.map((item) => {
       const productName = item.products?.name || products.find((p) => String(p.id) === String(item.product_id))?.name || t.product_unknown;
-      return `<tr><td>${escapeHtml(productName)}</td><td>${Number(item.quantity || 0)}</td><td>${formatMoney(item.unit_price, cur)}</td><td>${formatMoney(item.total ?? Number(item.quantity || 0) * Number(item.unit_price || 0), cur)}</td></tr>`;
+      return `<tr><td>${escapeHtml(productName)}</td><td><span>${escapeHtml(getConditionLabel(item.condition, t))}</span></td><td>${Number(item.quantity || 0)}</td><td>${formatMoney(item.unit_price, cur)}</td><td>${formatMoney(item.total ?? Number(item.quantity || 0) * Number(item.unit_price || 0), cur)}</td></tr>`;
     }).join('');
     const win = window.open('', '_blank', 'width=900,height=700');
     if (!win) return showToast(t.warn_popup, 'warning');
     win.document.write(`<!DOCTYPE html><html lang="${lang}" dir="${t.dir}"><head><meta charset="UTF-8"><title>${escapeHtml(purchase.purchase_number || purchase.id)}</title>
-    <style>body{font-family:${lang === 'ar' ? 'Cairo, ' : ''}Arial,sans-serif;padding:35px;color:#14213d}.header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1f5eea;padding-bottom:20px;margin-bottom:25px}h1{color:#1f5eea;margin:0 0 8px}.muted{color:#66748b}table{width:100%;border-collapse:collapse;margin-top:25px}th,td{border:1px solid #e3e9f2;padding:12px;text-align:${t.dir === 'rtl' ? 'right' : 'left'}}th{background:#e8efff}.total{text-align:${t.dir === 'rtl' ? 'left' : 'right'};margin-top:25px;font-size:20px}.notes{margin-top:25px}</style>
+    <style>body{font-family:${lang === 'ar' ? 'Cairo, ' : ''}Arial,sans-serif;padding:35px;color:#14213d}.header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1f5eea;padding-bottom:20px;margin-bottom:25px}h1{color:#1f5eea;margin:0 0 8px}.muted{color:#66748b}table{width:100%;border-collapse:collapse;margin-top:25px}th,td{border:1px solid #e3e9f2;padding:12px;text-align:${t.dir === 'rtl' ? 'right' : 'left'}}th{background:#e8fff}.total{text-align:${t.dir === 'rtl' ? 'left' : 'right'};margin-top:25px;font-size:20px}.notes{margin-top:25px}</style>
     </head><body><div class="header"><div><h1>GESTISTOCK</h1><div class="muted">${t.title}</div></div><div><h2>${t.modal_new}</h2><div><strong>${t.th_ref} :</strong> ${escapeHtml(purchase.purchase_number || purchase.id)}</div><div><strong>${t.th_date} :</strong> ${formatDate(purchase.purchase_date || purchase.created_at, t.locale)}</div></div></div>
     <p><strong>${t.th_supplier} :</strong> ${escapeHtml(supplierName)}</p>
-    <table><thead><tr><th>${t.cart_product}</th><th>${t.f_qty}</th><th>${t.f_price}</th><th>${t.th_total}</th></tr></thead><tbody>${rows || `<tr><td colspan="4">${t.details_empty}</td></tr>`}</tbody></table>
+    <table><thead><tr><th>${t.cart_product}</th><th>${t.th_condition}</th><th>${t.f_qty}</th><th>${t.f_price}</th><th>${t.th_total}</th></tr></thead><tbody>${rows || `<tr><td colspan="5">${t.details_empty}</td></tr>`}</tbody></table>
     <div class="total"><strong>${t.details_total} : ${formatMoney(purchase.total, cur)}</strong></div>
     ${purchase.notes ? `<div class="notes"><strong>${t.details_notes} :</strong> ${escapeHtml(purchase.notes)}</div>` : ''}
     <script>window.onload=function(){window.print();}</script></body></html>`);
@@ -467,9 +462,9 @@ const PurchasesPage = ({ user: userProp }) => {
     const rows = [
       [t.th_ref, purchase.purchase_number || purchase.id], [t.th_date, formatDate(purchase.purchase_date || purchase.created_at, t.locale)],
       [t.th_supplier, getSupplierName(purchase, suppliers, t.supplier_none)], [t.th_status, purchase.status || '—'], [],
-      [t.cart_product, t.f_qty, t.f_price, t.th_total],
-      ...items.map((item) => [item.products?.name || t.product_unknown, item.quantity || 0, item.unit_price || 0, item.total ?? Number(item.quantity || 0) * Number(item.unit_price || 0)]),
-      [], [t.details_total, '', '', Number(purchase.total || 0)], [t.details_notes, purchase.notes || ''],
+      [t.cart_product, t.th_condition, t.f_qty, t.f_price, t.th_total],
+      ...items.map((item) => [item.products?.name || t.product_unknown, getConditionLabel(item.condition, t), item.quantity || 0, item.unit_price || 0, item.total ?? Number(item.quantity || 0) * Number(item.unit_price || 0)]),
+      [], [t.details_total, '', '', '', Number(purchase.total || 0)], [t.details_notes, purchase.notes || ''],
     ];
     const csv = rows.map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -497,18 +492,15 @@ const PurchasesPage = ({ user: userProp }) => {
     if (['pending', 'unpaid', 'en_attente'].includes(v)) return 'warning';
     return 'primary';
   };
-
   const statusLabel = (status) => {
     const v = String(status || '').toLowerCase();
     const map = { pending: t.pending, completed: 'Terminé', received: t.received, cancelled: t.cancelled, paid: 'Payé', unpaid: 'Non payé' };
     return map[v] || status || 'Enregistré';
   };
-
   const getProductNames = (purchase) => {
     const names = getPurchaseItems(purchase).map((item) => item.products?.name || products.find((p) => String(p.id) === String(item.product_id))?.name || t.product_unknown);
     return names.length > 0 ? names.join(', ') : '—';
   };
-
   const getPurchaseCategories = (purchase) => {
     const names = getPurchaseItems(purchase).map((item) => {
       const product = item.products || products.find((p) => String(p.id) === String(item.product_id));
@@ -518,16 +510,17 @@ const PurchasesPage = ({ user: userProp }) => {
     }).filter(Boolean);
     return [...new Set(names)].join(', ') || '—';
   };
+  const getPurchaseConditions = (purchase) => {
+    const conds = [...new Set(getPurchaseItems(purchase).map((it) => normalizeCondition(it.condition)))];
+    if (conds.length === 0) return getConditionLabel('new', t);
+    if (conds.length > 1) return lang === 'ar' ? 'جديد + مستعملة' : 'Neuf + Occasion';
+    return getConditionLabel(conds[0], t);
+  };
 
   const roleBadgeLabel = isAdmin ? t.role_admin : userRole === 'manager' ? t.role_manager : userRole === 'stock' ? t.role_stock : t.role_user;
 
   if (userLoading) {
-    return (
-      <div className="container-fluid py-4 text-center">
-        <Spinner animation="border" variant="primary" />
-        <p className="mt-3">Vérification des permissions...</p>
-      </div>
-    );
+    return (<div className="container-fluid py-4 text-center"><Spinner animation="border" variant="primary" /><p className="mt-3">Vérification des permissions...</p></div>);
   }
 
   return (
@@ -540,447 +533,181 @@ const PurchasesPage = ({ user: userProp }) => {
         ))}
       </ToastContainer>
 
-      <Row className="mb-4">
-        <Col xs={3} md={3}>
-          <Card className="bg-warning text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_daily}</h6><h2 className="mb-0">{Number(stats.dailyQuantity || 0).toLocaleString(t.locale)}</h2></div>
-              <FaCalendarDay size={40} />
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={3} md={3}>
-          <Card className="bg-primary text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_monthly}</h6><h2 className="mb-0">{Number(stats.monthlyQuantity || 0).toLocaleString(t.locale)}</h2></div>
-              <FaCalendarAlt size={40} />
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={3} md={3}>
-          <Card className="bg-success text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_total}</h6><h2 className="mb-0">{Number(stats.totalQuantity || 0).toLocaleString(t.locale)}</h2></div>
-              <FaShoppingCart size={40} />
-            </Card.Body>
-          </Card>
-        </Col>
-        <Col xs={3} md={3}>
-          <Card className="bg-info text-white shadow-sm">
-            <Card.Body className="d-flex justify-content-between align-items-center">
-              <div><h6 className="mb-0">{t.stat_amount}</h6><h2 className="mb-0">{formatMoney(stats.totalAmount, cur)}</h2></div>
-              <FaCoins size={40} />
-            </Card.Body>
-          </Card>
-        </Col>
-      </Row>
+      {/* BOUTON CACHER / AFFICHER */}
+
+
+<Row className="mb-4">
+  <Col xs={3} md={3}>
+    <Card className="bg-warning text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_daily}</h6>
+          <h2 className="mb-0">{mask(Number(stats.dailyQuantity || 0).toLocaleString(t.locale))}</h2>
+        </div>
+        <FaCalendarDay size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-primary text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_monthly}</h6>
+          <h2 className="mb-0">{mask(Number(stats.monthlyQuantity || 0).toLocaleString(t.locale))}</h2>
+        </div>
+        <FaCalendarAlt size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-success text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_total}</h6>
+          <h2 className="mb-0">{mask(Number(stats.totalQuantity || 0).toLocaleString(t.locale))}</h2>
+        </div>
+        <FaShoppingCart size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col xs={3} md={3}>
+    <Card className="bg-info text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_amount}</h6>
+          <h2 className="mb-0">{showStats ? formatMoney(stats.totalAmount, cur) : '••••'}</h2>
+        </div>
+        <FaCoins size={40} />
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
 
       <Card className="shadow-sm">
         <Card.Header className="bg-primary text-white">
           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h3 className="mb-0 d-flex align-items-center">
-              <FaShoppingCart className="me-2" />
-              {t.title}
-              <Badge bg={isAdmin ? 'success' : canAdd ? 'warning' : 'secondary'} className="ms-2" style={{ fontSize: '0.6em' }}>
-                {isAdmin ? <FaUserShield className="me-1" /> : <FaUser className="me-1" />}
-                {roleBadgeLabel}
-              </Badge>
-            </h3>
+            <h3 className="mb-0 d-flex align-items-center"><FaShoppingCart className="me-2" />{t.title}<Badge bg={isAdmin ? 'success' : canAdd ? 'warning' : 'secondary'} className="ms-2" style={{ fontSize: '0.6em' }}>{isAdmin ? <FaUserShield className="me-1" /> : <FaUser className="me-1" />}{roleBadgeLabel}</Badge></h3>
+            <Button
+    variant={showStats ? 'outline-info' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    <i className={`fas ${showStats ? 'fa-eye-slash' : 'fa-eye'} me-1`}></i>
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
             <div className="d-flex align-items-center gap-2">
-              <Button variant="outline-success" onClick={exportAllPurchases} disabled={filteredPurchases.length === 0}>
-                <FaDownload className="me-1" /> {t.export}
-              </Button>
-              <Button variant="light" onClick={loadData} disabled={loading}>
-                <FaSyncAlt className={loading ? "spin" : ""} /> <span className="ms-2">{t.refresh}</span>
-              </Button>
-              {canAdd && (
-                <Button variant="success" onClick={openCreateForm} disabled={loading}>
-                  <FaPlus className="me-1" /> {t.add}
-                </Button>
-              )}
+              <Button variant="outline-success" onClick={exportAllPurchases} disabled={filteredPurchases.length === 0}><FaDownload className="me-1" /> {t.export}</Button>
+              <Button variant="light" onClick={loadData} disabled={loading}><FaSyncAlt className={loading ? "spin" : ""} /> <span className="ms-2">{t.refresh}</span></Button>
+              {canAdd && (<Button variant="success" onClick={openCreateForm} disabled={loading}><FaPlus className="me-1" /> {t.add}</Button>)}
             </div>
           </div>
         </Card.Header>
-
         <Card.Body>
+          {/* FILTRES - AVEC FILTRE الحالة */}
           <Row className="mb-3">
-            <Col md={3}>
-              <Form.Group>
-                <Form.Label className="fw-bold"><FaInfoCircle className="me-2" />{t.history}</Form.Label>
-                <InputGroup>
-                  <Form.Control type="text" placeholder={t.search_ph} value={search} onChange={(e) => setSearch(e.target.value)} />
-                  {search && <Button variant="outline-secondary" onClick={() => setSearch('')}>×</Button>}
-                </InputGroup>
-              </Form.Group>
-            </Col>
-            <Col md={2}>
-              <Form.Group>
-                <Form.Label className="fw-bold">{t.th_status}</Form.Label>
-                <Form.Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                  <option value="all">{t.all_status}</option>
-                  <option value="received">{t.received}</option>
-                  <option value="pending">{t.pending}</option>
-                  <option value="cancelled">{t.cancelled}</option>
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={2}>
-              <Form.Group>
-                <Form.Label className="fw-bold">{t.start_date}</Form.Label>
-                <Form.Control type="date" value={startDateFilter} onChange={(e) => setStartDateFilter(e.target.value)} />
-              </Form.Group>
-            </Col>
-            <Col md={2}>
-              <Form.Group>
-                <Form.Label className="fw-bold">{t.end_date}</Form.Label>
-                <Form.Control type="date" value={endDateFilter} onChange={(e) => setEndDateFilter(e.target.value)} />
-              </Form.Group>
-            </Col>
-            <Col md={3} className="d-flex align-items-end gap-2">
-              {hasFilters && (
-                <Button variant="outline-secondary" onClick={resetFilters} className="flex-grow-1">
-                  <FaTimes className="me-2" />{t.reset}
-                </Button>
-              )}
-            </Col>
+            <Col md={3}><Form.Group><Form.Label className="fw-bold"><FaInfoCircle className="me-2" />{t.history}</Form.Label><InputGroup><Form.Control type="text" placeholder={t.search_ph} value={search} onChange={(e) => setSearch(e.target.value)} />{search && <Button variant="outline-secondary" onClick={() => setSearch('')}>×</Button>}</InputGroup></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.th_status}</Form.Label><Form.Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">{t.all_status}</option><option value="received">{t.received}</option><option value="pending">{t.pending}</option><option value="cancelled">{t.cancelled}</option></Form.Select></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.filter_condition}</Form.Label>
+              <Form.Select value={conditionFilter} onChange={(e) => setConditionFilter(e.target.value)} style={{ borderColor: conditionFilter !== 'all' ? '#ffc107' : '', borderWidth: conditionFilter !== 'all' ? '2px' : '1px', fontWeight: conditionFilter !== 'all' ? 'bold' : 'normal' }}>
+                <option value="all">{t.all_conditions}</option>
+                <option value="new">{t.condition_new}</option>
+                <option value="used">{t.condition_used}</option>
+              </Form.Select>
+            </Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.start_date}</Form.Label><Form.Control type="date" value={startDateFilter} onChange={(e) => setStartDateFilter(e.target.value)} /></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.end_date}</Form.Label><Form.Control type="date" value={endDateFilter} onChange={(e) => setEndDateFilter(e.target.value)} /></Form.Group></Col>
+            <Col md={1} className="d-flex align-items-end">{hasFilters && (<Button variant="outline-secondary" onClick={resetFilters} className="w-100"><FaTimes /> {t.reset}</Button>)}</Col>
           </Row>
-
-          {loading ? (
-            <div className="text-center py-5">
-              <Spinner animation="border" variant="primary" />
-              <p className="mt-2">{t.loading}</p>
-            </div>
-          ) : filteredPurchases.length === 0 ? (
-            <div className="text-center py-5">
-              <FaInfoCircle className="text-muted mb-2" size={32} />
-              <h5 className="text-muted">{purchases.length === 0 ? t.none_title : t.none_search}</h5>
-              <p className="text-muted small">{purchases.length === 0 ? t.none_sub : t.none_search_sub}</p>
-              {purchases.length === 0 && canAdd && (
-                <Button variant="primary" onClick={openCreateForm}><FaPlus className="me-2" />{t.none_add}</Button>
-              )}
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <Table striped bordered hover className="mb-0">
-                <thead className="table-dark">
-                  <tr>
-                    <th>{t.th_date}</th>
-                    <th>{t.th_products}</th>
-                    <th>{t.th_category}</th>
-                    <th className="text-center">{t.th_qty}</th>
-                    <th className="text-end">{t.th_unit_price}</th>
-                    <th className="text-end">{t.th_total}</th>
-                    <th>{t.th_status}</th>
-                    <th>{t.th_supplier}</th>
-                    <th style={{ width: '160px' }} className="text-end">{t.th_actions}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredPurchases.map((purchase) => {
-                    const items = getPurchaseItems(purchase);
-                    const supplierName = getSupplierName(purchase, suppliers, t.supplier_none);
-                    const totalQty = items.reduce((sum, item) => sum + Number(item.quantity), 0);
-                    const firstUnitPrice = items.length > 0 ? items[0].unit_price : 0;
-                    const productNames = getProductNames(purchase);
-                    const purchaseCategories = getPurchaseCategories(purchase);
-                    return (
-                      <tr key={purchase.id}>
-                        <td>{formatDate(purchase.purchase_date || purchase.created_at, t.locale)}</td>
-                        <td title={productNames} style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{productNames}</td>
-                        <td title={purchaseCategories} style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{purchaseCategories}</td>
-                        <td className="text-center"><Badge bg="secondary">{t.units(totalQty)}</Badge></td>
-                        <td className="text-end">{formatMoney(firstUnitPrice, cur)}</td>
-                        <td className="text-end fw-bold text-success">{formatMoney(purchase.total, cur)}</td>
-                        <td><Badge bg={statusTone(purchase.status)}>{statusLabel(purchase.status)}</Badge></td>
-                        <td>
-                          <div className="d-flex align-items-center gap-2">
-                            <div className="bg-primary bg-opacity-10 text-primary rounded d-flex align-items-center justify-content-center" style={{ width: 30, height: 30, fontWeight: 'bold' }}>
-                              {supplierName.charAt(0).toUpperCase()}
-                            </div>
-                            <span className="text-truncate" style={{ maxWidth: 150 }}>{supplierName}</span>
-                          </div>
-                        </td>
-                        <td className="text-end">
-                          <div className="d-flex gap-1 justify-content-end">
-                            <Button variant="outline-info" size="sm" onClick={() => openPurchaseDetails(purchase)} title={t.view}><FaEye /></Button>
-                            {canEdit && (
-                              <Button variant="outline-success" size="sm" onClick={() => openEditForm(purchase)} title={t.edit}><FaEdit /></Button>
-                            )}
-                            {canDelete && (
-                              <Button variant="outline-danger" size="sm" onClick={() => confirmDelete(purchase)} title={t.delete}><FaTrash /></Button>
-                            )}
-                            {!canEdit && !canDelete && <Button variant="outline-secondary" size="sm" disabled title="Actions réservées"><FaUserShield /></Button>}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
-            </div>
+          {conditionFilter !== 'all' && (
+            <Alert variant={conditionFilter === 'new' ? 'success' : 'warning'} className="py-2 d-flex justify-content-between align-items-center">
+              <span><strong>{t.filter_condition} :</strong> {conditionFilter === 'new' ? t.condition_new : t.condition_used} — {filteredPurchases.length} {lang === 'ar' ? 'نتيجة' : 'résultat(s)'}</span>
+              <Button size="sm" variant="outline-dark" onClick={() => setConditionFilter('all')}>× {t.all_conditions}</Button>
+            </Alert>
           )}
 
-          <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
-            <span className="text-muted small">{t.footer_show(filteredPurchases.length, purchases.length)}</span>
-            <span className="fw-bold">{t.footer_total} <span className="text-primary">{formatMoney(filteredPurchases.reduce((sum, p) => sum + Number(p.total || 0), 0), cur)}</span></span>
-          </div>
+          {loading ? (<div className="text-center py-5"><Spinner animation="border" variant="primary" /><p className="mt-2">{t.loading}</p></div>)
+          : filteredPurchases.length === 0 ? (<div className="text-center py-5"><FaInfoCircle className="text-muted mb-2" size={32} /><h5 className="text-muted">{purchases.length === 0 ? t.none_title : t.none_search}</h5><p className="text-muted small">{purchases.length === 0 ? t.none_sub : t.none_search_sub}</p>{purchases.length === 0 && canAdd && (<Button variant="primary" onClick={openCreateForm}><FaPlus className="me-2" />{t.none_add}</Button>)}</div>)
+          : (<div className="table-responsive"><Table striped bordered hover className="mb-0"><thead className="table-dark"><tr><th>{t.th_date}</th><th>{t.th_products}</th><th>{t.th_category}</th><th>{t.th_condition}</th><th className="text-center">{t.th_qty}</th><th className="text-end">{t.th_unit_price}</th><th className="text-end">{t.th_total}</th><th style={{ width: '160px' }} className="text-end">{t.th_actions}</th></tr></thead><tbody>
+            {filteredPurchases.map((purchase) => {
+              const items = getPurchaseItems(purchase);
+              const supplierName = getSupplierName(purchase, suppliers, t.supplier_none);
+              const totalQty = items.reduce((sum, item) => sum + Number(item.quantity), 0);
+              const firstUnitPrice = items.length > 0 ? items[0].unit_price : 0;
+              const productNames = getProductNames(purchase);
+              const purchaseCategories = getPurchaseCategories(purchase);
+              return (<tr key={purchase.id}>
+                <td>{formatDate(purchase.purchase_date || purchase.created_at, t.locale)}</td>
+                <td title={productNames} style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{productNames}</td>
+                <td title={purchaseCategories} style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{purchaseCategories}</td>
+                <td><Badge bg={getPurchaseConditions(purchase).includes('+') ? 'info' : getConditionTone(items[0]?.condition)}>{getPurchaseConditions(purchase)}</Badge></td>
+                <td className="text-center"><Badge bg="secondary">{t.units(totalQty)}</Badge></td>
+                <td className="text-end">{formatMoney(firstUnitPrice, cur)}</td>
+                <td className="text-end fw-bold text-success">{formatMoney(purchase.total, cur)}</td>
+                <td className="text-end"><div className="d-flex gap-1 justify-content-end"><Button variant="outline-info" size="sm" onClick={() => openPurchaseDetails(purchase)} title={t.view}><FaEye /></Button>{canEdit && (<Button variant="outline-success" size="sm" onClick={() => openEditForm(purchase)} title={t.edit}><FaEdit /></Button>)}{canDelete && (<Button variant="outline-danger" size="sm" onClick={() => confirmDelete(purchase)} title={t.delete}><FaTrash /></Button>)}</div></td>
+              </tr>);
+            })}
+          </tbody></Table></div>)}
+          <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top"><span className="text-muted small">{t.footer_show(filteredPurchases.length, purchases.length)}</span><span className="fw-bold">{t.footer_total} <span className="text-primary">{formatMoney(filteredPurchases.reduce((sum, p) => sum + Number(p.total || 0), 0), cur)}</span></span></div>
         </Card.Body>
       </Card>
 
-      {/* ====== MODAL FORMULAIRE ====== */}
       <Modal show={showForm} onHide={closeForm} size="lg">
-        <Modal.Header closeButton>
-          <Modal.Title><FaShoppingCart className="me-2" />{editingPurchase ? t.modal_edit : t.modal_new}</Modal.Title>
-        </Modal.Header>
+        <Modal.Header closeButton><Modal.Title><FaShoppingCart className="me-2" />{editingPurchase ? t.modal_edit : t.modal_new}</Modal.Title></Modal.Header>
         <Modal.Body>
           {cart.length === 0 && <Alert variant="warning" className="mb-3"><FaInfoCircle className="me-2" />{t.warn_cart_empty}</Alert>}
-          
           <h6 className="fw-bold mb-3 border-bottom pb-2">{t.section_general}</h6>
-          <Row className="mb-3">
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label>{t.f_number}</Form.Label>
-                <Form.Control name="purchase_number" value={form.purchase_number} onChange={updateForm} placeholder={t.f_number} />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label>{t.f_supplier}</Form.Label>
-                <Form.Select name="supplier_id" value={form.supplier_id} onChange={updateForm}>
-                  <option value="">{t.f_supplier_ph}</option>
-                  {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label>{t.f_notes}</Form.Label>
-                <Form.Control as="textarea" rows={2} name="notes" value={form.notes} onChange={updateForm} placeholder={t.f_notes_ph} />
-              </Form.Group>
-            </Col>
-          </Row>
-
+          <Row className="mb-3"><Col md={12}><Form.Group className="mb-3"><Form.Label>{t.f_notes}</Form.Label><Form.Control as="textarea" rows={2} name="notes" value={form.notes} onChange={updateForm} placeholder={t.f_notes_ph} /></Form.Group></Col></Row>
           <h6 className="fw-bold mb-3 border-bottom pb-2">{t.section_products}</h6>
           <Row className="align-items-end mb-3 g-2">
-            <Col md={3}>
-              <Form.Group>
-                <Form.Label>{t.f_category}</Form.Label>
-                <Form.Select name="category_id" value={currentItem.category_id} onChange={updateCurrentItem}>
-                  <option value="">{t.f_category_ph}</option>
-                  {parentCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={3}>
-              <Form.Group>
-                <Form.Label>{t.f_subcategory}</Form.Label>
-                <Form.Select name="subcategory_id" value={currentItem.subcategory_id} onChange={updateCurrentItem} disabled={!currentItem.category_id}>
-                  <option value="">{t.f_subcategory_ph}</option>
-                  {availableSubcategories.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)}
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={2}>
-              <Form.Group>
-                <Form.Label>{t.f_qty}</Form.Label>
-                <Form.Control name="quantity" type="number" min="1" value={currentItem.quantity} onChange={updateCurrentItem} />
-              </Form.Group>
-            </Col>
-            <Col md={2}>
-              <Form.Group>
-                <Form.Label>{t.f_price}</Form.Label>
-                <Form.Control name="unit_price" type="number" min="0" step="0.01" value={currentItem.unit_price} onChange={updateCurrentItem} />
-              </Form.Group>
-            </Col>
-            <Col md={2}>
-              <Button variant="primary" className="w-100" onClick={addItemToCart} disabled={!currentItem.category_id || !currentItem.subcategory_id}>
-                <FaPlus className="me-1" /> {t.btn_add}
-              </Button>
-            </Col>
+            <Col md={3}><Form.Group><Form.Label>{t.f_category}</Form.Label><Form.Select name="category_id" value={currentItem.category_id} onChange={updateCurrentItem}><option value="">{t.f_category_ph}</option>{parentCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Form.Select></Form.Group></Col>
+            <Col md={3}><Form.Group><Form.Label>{t.f_subcategory}</Form.Label><Form.Select name="subcategory_id" value={currentItem.subcategory_id} onChange={updateCurrentItem} disabled={!currentItem.category_id}><option value="">{t.f_subcategory_ph}</option>{availableSubcategories.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)}</Form.Select></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label>{t.f_qty}</Form.Label><Form.Control name="quantity" type="number" min="1" value={currentItem.quantity} onChange={updateCurrentItem} /></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label>{t.f_price}</Form.Label><Form.Control name="unit_price" type="number" min="0" step="0.01" value={currentItem.unit_price} onChange={updateCurrentItem} /></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label>{t.f_condition}</Form.Label><Form.Select name="condition" value={currentItem.condition} onChange={updateCurrentItem}><option value="new">{t.condition_new}</option><option value="used">{t.condition_used}</option></Form.Select></Form.Group></Col>
+            <Col md={12} className="mt-2"><Button variant="primary" className="w-100" onClick={addItemToCart} disabled={!currentItem.category_id || !currentItem.subcategory_id}><FaPlus className="me-1" /> {t.btn_add}</Button></Col>
           </Row>
-
-          <div className="table-responsive">
-            <Table bordered hover size="sm">
-              <thead className="table-light">
-                <tr>
-                  <th>{t.cart_product}</th>
-                  <th className="text-center">{t.f_qty}</th>
-                  <th className="text-end">{t.f_price}</th>
-                  <th className="text-end">{t.cart_subtotal}</th>
-                  <th style={{ width: '50px' }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {cart.length === 0 ? (
-                  <tr><td colSpan="5" className="text-center text-muted py-3">{t.cart_empty}</td></tr>
-                ) : (
-                  cart.map((item) => (
-                    <tr key={`${item.category_id}-${item.subcategory_id}`}>
-                      <td className="fw-bold">{item.product_name}</td>
-                      <td className="text-center">{item.quantity}</td>
-                      <td className="text-end">{formatMoney(item.unit_price, cur)}</td>
-                      <td className="text-end fw-bold">{formatMoney(Number(item.quantity) * Number(item.unit_price), cur)}</td>
-                      <td className="text-center">
-                        <Button variant="outline-danger" size="sm" onClick={() => removeCartItem(`${item.category_id}-${item.subcategory_id}`)}><FaTrash /></Button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-              {cart.length > 0 && (
-                <tfoot>
-                  <tr className="table-light">
-                    <td colSpan="3" className="text-end fw-bold">{t.cart_total} ({t.cart_distinct(cart.length)})</td>
-                    <td className="text-end fw-bold fs-5 text-primary">{formatMoney(cartTotal, cur)}</td>
-                    <td></td>
-                  </tr>
-                </tfoot>
-              )}
-            </Table>
-          </div>
+          <div className="table-responsive"><Table bordered hover size="sm"><thead className="table-light"><tr><th>{t.cart_product}</th><th>{t.th_condition}</th><th className="text-center">{t.f_qty}</th><th className="text-end">{t.f_price}</th><th className="text-end">{t.cart_subtotal}</th><th style={{ width: '50px' }}></th></tr></thead><tbody>
+            {cart.length === 0 ? (<tr><td colSpan="6" className="text-center text-muted py-3">{t.cart_empty}</td></tr>)
+            : (cart.map((item) => (<tr key={`${item.category_id}-${item.subcategory_id}-${item.condition || 'new'}`}><td className="fw-bold">{item.product_name}</td><td><Badge bg={getConditionTone(item.condition)}>{getConditionLabel(item.condition, t)}</Badge></td><td className="text-center">{item.quantity}</td><td className="text-end">{formatMoney(item.unit_price, cur)}</td><td className="text-end fw-bold">{formatMoney(Number(item.quantity) * Number(item.unit_price), cur)}</td><td className="text-center"><Button variant="outline-danger" size="sm" onClick={() => removeCartItem(`${item.category_id}-${item.subcategory_id}-${item.condition || 'new'}`)}><FaTrash /></Button></td></tr>)))}
+          </tbody>{cart.length > 0 && (<tfoot><tr className="table-light"><td colSpan="4" className="text-end fw-bold">{t.cart_total} ({t.cart_distinct(cart.length)})</td><td className="text-end fw-bold fs-5 text-primary">{formatMoney(cartTotal, cur)}</td><td></td></tr></tfoot>)}</Table></div>
         </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={closeForm} disabled={saving}>{t.cancel}</Button>
-          <Button variant="success" onClick={savePurchase} disabled={saving || cart.length === 0}>
-            {saving ? <Spinner size="sm" className="me-2" /> : <FaPlus className="me-2" />}
-            {editingPurchase ? t.save_edit : t.save}
-          </Button>
-        </Modal.Footer>
+        <Modal.Footer><Button variant="secondary" onClick={closeForm} disabled={saving}>{t.cancel}</Button><Button variant="success" onClick={savePurchase} disabled={saving || cart.length === 0}>{saving ? <Spinner size="sm" className="me-2" /> : <FaPlus className="me-2" />}{editingPurchase ? t.save_edit : t.save}</Button></Modal.Footer>
       </Modal>
 
-      {/* ====== MODAL DÉTAILS ====== */}
       <Modal show={showDetails} onHide={() => setShowDetails(false)} size="lg">
-        <Modal.Header closeButton>
-          <Modal.Title><FaEye className="me-2" />{t.details_title}</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          {selectedPurchase && (
-            <>
-              <Row className="mb-3">
-                <Col md={4}><strong>{t.th_ref}</strong> {selectedPurchase.purchase_number || selectedPurchase.id}</Col>
-                <Col md={4}><strong>{t.th_supplier}:</strong> {getSupplierName(selectedPurchase, suppliers, t.supplier_none)}</Col>
-                <Col md={4}><strong>{t.th_date}:</strong> {formatDate(selectedPurchase.purchase_date || selectedPurchase.created_at, t.locale)}</Col>
-              </Row>
-              <div className="table-responsive">
-                <Table striped bordered hover size="sm">
-                  <thead className="table-dark">
-                    <tr>
-                      <th>{t.cart_product}</th>
-                      <th className="text-center">{t.f_qty}</th>
-                      <th className="text-end">{t.f_price}</th>
-                      <th className="text-end">{t.th_total}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {getPurchaseItems(selectedPurchase).length === 0 ? (
-                      <tr><td colSpan="4" className="text-center text-muted py-3">{t.details_empty}</td></tr>
-                    ) : (
-                      getPurchaseItems(selectedPurchase).map((item, index) => {
-                        const productName = item.products?.name || products.find((p) => String(p.id) === String(item.product_id))?.name || t.product_unknown;
-                        return (
-                          <tr key={item.id || `${item.product_id}-${index}`}>
-                            <td className="fw-bold">{productName}</td>
-                            <td className="text-center">{item.quantity}</td>
-                            <td className="text-end">{formatMoney(item.unit_price, cur)}</td>
-                            <td className="text-end fw-bold">{formatMoney(item.total ?? Number(item.quantity || 0) * Number(item.unit_price || 0), cur)}</td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                  <tfoot>
-                    <tr className="table-light">
-                      <td colSpan="3" className="text-end fw-bold">{t.details_total}</td>
-                      <td className="text-end fw-bold fs-5 text-primary">{formatMoney(selectedPurchase.total, cur)}</td>
-                    </tr>
-                  </tfoot>
-                </Table>
-              </div>
-              {selectedPurchase.notes && (
-                <div className="mt-3 p-3 bg-light rounded border">
-                  <strong className="d-block mb-1">{t.details_notes}</strong>
-                  <span className="text-muted">{selectedPurchase.notes}</span>
-                </div>
-              )}
-            </>
-          )}
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShowDetails(false)}>{t.close}</Button>
-          <Button variant="outline-primary" onClick={() => printPurchase(selectedPurchase)}><FaPrint className="me-1" />{t.print}</Button>
-          <Button variant="outline-success" onClick={() => exportPurchase(selectedPurchase)}><FaDownload className="me-1" />{t.export}</Button>
-        </Modal.Footer>
+        <Modal.Header closeButton><Modal.Title><FaEye className="me-2" />{t.details_title}</Modal.Title></Modal.Header>
+        <Modal.Body>{selectedPurchase && (<>
+          <Row className="mb-3"><Col md={4}><strong>{t.th_ref}</strong> {selectedPurchase.purchase_number || selectedPurchase.id}</Col><Col md={4}><strong>{t.th_supplier}:</strong> {getSupplierName(selectedPurchase, suppliers, t.supplier_none)}</Col><Col md={4}><strong>{t.th_date}:</strong> {formatDate(selectedPurchase.purchase_date || selectedPurchase.created_at, t.locale)}</Col></Row>
+          <div className="table-responsive"><Table striped bordered hover size="sm"><thead className="table-dark"><tr><th>{t.cart_product}</th><th>{t.th_condition}</th><th className="text-center">{t.f_qty}</th><th className="text-end">{t.f_price}</th><th className="text-end">{t.th_total}</th></tr></thead><tbody>
+            {getPurchaseItems(selectedPurchase).length === 0 ? (<tr><td colSpan="5" className="text-center text-muted py-3">{t.details_empty}</td></tr>)
+            : (getPurchaseItems(selectedPurchase).map((item, index) => {
+              const productName = item.products?.name || products.find((p) => String(p.id) === String(item.product_id))?.name || t.product_unknown;
+              return (<tr key={item.id || `${item.product_id}-${index}`}><td className="fw-bold">{productName}</td><td><Badge bg={getConditionTone(item.condition)}>{getConditionLabel(item.condition, t)}</Badge></td><td className="text-center">{item.quantity}</td><td className="text-end">{formatMoney(item.unit_price, cur)}</td><td className="text-end fw-bold">{formatMoney(item.total ?? Number(item.quantity || 0) * Number(item.unit_price || 0), cur)}</td></tr>);
+            }))}
+          </tbody><tfoot><tr className="table-light"><td colSpan="4" className="text-end fw-bold">{t.details_total}</td><td className="text-end fw-bold fs-5 text-primary">{formatMoney(selectedPurchase.total, cur)}</td></tr></tfoot></Table></div>
+          {selectedPurchase.notes && (<div className="mt-3 p-3 bg-light rounded border"><strong className="d-block mb-1">{t.details_notes}</strong><span className="text-muted">{selectedPurchase.notes}</span></div>)}
+        </>)}</Modal.Body>
+        <Modal.Footer><Button variant="secondary" onClick={() => setShowDetails(false)}>{t.close}</Button><Button variant="outline-primary" onClick={() => printPurchase(selectedPurchase)}><FaPrint className="me-1" />{t.print}</Button><Button variant="outline-success" onClick={() => exportPurchase(selectedPurchase)}><FaDownload className="me-1" />{t.export}</Button></Modal.Footer>
       </Modal>
 
-      {/* ====== MODAL SUPPRESSION — SEUL ADMIN ====== */}
       <Modal show={showDelete} onHide={() => !deleting && (setShowDelete(false), setPurchaseToDelete(null))}>
-        <Modal.Header closeButton>
-          <Modal.Title><FaTrash className="me-2 text-danger" />{t.delete_title}</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          {purchaseToDelete && (
-            <>
-              <p>{t.delete_sub}</p>
-              <p>{t.delete_confirm_q} <strong>{purchaseToDelete.purchase_number || purchaseToDelete.id}</strong> ?</p>
-              <Alert variant="light" className="mb-0">
-                <strong>{t.th_supplier}:</strong> {getSupplierName(purchaseToDelete, suppliers, t.supplier_none)}<br />
-                <strong>{t.th_total}:</strong> {formatMoney(purchaseToDelete.total, cur)}
-              </Alert>
-            </>
-          )}
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => { setShowDelete(false); setPurchaseToDelete(null); }} disabled={deleting}>{t.cancel}</Button>
-          <Button variant="danger" onClick={deletePurchase} disabled={deleting || !canDelete}>
-            {deleting ? <Spinner size="sm" className="me-2" /> : <FaTrash className="me-2" />}
-            {t.delete_confirm}
-          </Button>
-        </Modal.Footer>
+        <Modal.Header closeButton><Modal.Title><FaTrash className="me-2 text-danger" />{t.delete_title}</Modal.Title></Modal.Header>
+        <Modal.Body>{purchaseToDelete && (<><p>{t.delete_sub}</p><p>{t.delete_confirm_q} <strong>{purchaseToDelete.purchase_number || purchaseToDelete.id}</strong> ?</p><Alert variant="light" className="mb-0"><strong>{t.th_supplier}:</strong> {getSupplierName(purchaseToDelete, suppliers, t.supplier_none)}<br /><strong>{t.th_total}:</strong> {formatMoney(purchaseToDelete.total, cur)}</Alert></>)}</Modal.Body>
+        <Modal.Footer><Button variant="secondary" onClick={() => { setShowDelete(false); setPurchaseToDelete(null); }} disabled={deleting}>{t.cancel}</Button><Button variant="danger" onClick={deletePurchase} disabled={deleting || !canDelete}>{deleting ? <Spinner size="sm" className="me-2" /> : <FaTrash className="me-2" />}{t.delete_confirm}</Button></Modal.Footer>
       </Modal>
 
       <style>{`
-        .purchases-compact .card.bg-warning h6, 
-        .purchases-compact .card.bg-primary h6,
-        .purchases-compact .card.bg-success h6, 
-        .purchases-compact .card.bg-info h6 { 
-          font-size: 0.75rem !important; 
-        }
-        .purchases-compact .card.bg-warning h2, 
-        .purchases-compact .card.bg-primary h2,
-        .purchases-compact .card.bg-success h2, 
-        .purchases-compact .card.bg-info h2 { 
-          font-size: 1.25rem !important; 
-        }
-        .purchases-compact .card.bg-warning svg, 
-        .purchases-compact .card.bg-primary svg,
-        .purchases-compact .card.bg-success svg, 
-        .purchases-compact .card.bg-info svg { 
-          width: 28px !important; height: 28px !important; 
-        }
-        .purchases-compact .card-header h3 {
-          font-size: 1.1rem !important;
-        }
-        .purchases-compact .form-label {
-          font-size: 0.8rem !important;
-          margin-bottom: 0.25rem !important;
-        }
-        .purchases-compact .table th, 
-        .purchases-compact .table td {
-          font-size: 0.85rem !important;
-          padding: 0.5rem 0.75rem !important;
-        }
-        .purchases-compact .modal-title {
-          font-size: 1.1rem !important;
-        }
-        .purchases-compact .fs-5 {
-          font-size: 1rem !important;
-        }
-        .purchases-compact .btn {
-          font-size: 0.85rem !important;
-        }
-        .purchases-compact .badge {
-          font-size: 0.75rem !important;
-        }
+        .purchases-compact .card.bg-warning h6, .purchases-compact .card.bg-primary h6, .purchases-compact .card.bg-success h6, .purchases-compact .card.bg-info h6 { font-size: 0.75rem !important; }
+        .purchases-compact .card.bg-warning h2, .purchases-compact .card.bg-primary h2, .purchases-compact .card.bg-success h2, .purchases-compact .card.bg-info h2 { font-size: 1.25rem !important; }
+        .purchases-compact .card.bg-warning svg, .purchases-compact .card.bg-primary svg, .purchases-compact .card.bg-success svg, .purchases-compact .card.bg-info svg { width: 28px !important; height: 28px !important; }
+        .purchases-compact .card-header h3 { font-size: 1.1rem !important; }
+        .purchases-compact .form-label { font-size: 0.8rem !important; margin-bottom: 0.25rem !important; }
+        .purchases-compact .table th, .purchases-compact .table td { font-size: 0.85rem !important; padding: 0.5rem 0.75rem !important; }
+        .purchases-compact .modal-title { font-size: 1.1rem !important; }
+        .purchases-compact .fs-5 { font-size: 1rem !important; }
+        .purchases-compact .btn { font-size: 0.85rem !important; }
+        .purchases-compact .badge { font-size: 0.75rem !important; }
       `}</style>
     </div>
   );

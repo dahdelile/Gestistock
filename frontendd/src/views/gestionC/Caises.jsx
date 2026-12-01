@@ -1,472 +1,468 @@
-// src/pages/Caises.jsx
-import React, { useState, useEffect, useMemo } from 'react';
-import { useLanguage } from '../../context/LanguageContext';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../supabaseClient';
+import { useLanguage } from '../../context/LanguageContext';
+import {
+  Table, Button, Card, Spinner, Badge, Form, Modal,
+  Toast, ToastContainer, Alert, Row, Col, InputGroup
+} from 'react-bootstrap';
+import {
+  FaCashRegister, FaPlus, FaArrowUp, FaArrowDown,
+  FaPrint, FaDownload, FaSyncAlt, FaTimes,
+FaInfoCircle, FaWallet, FaCoins, FaSearch, FaTrash, FaUserShield, FaEye, FaEyeSlash
+} from 'react-icons/fa';
 
 const I18N = {
   fr: {
-    dir: 'ltr', title: 'Gestion de Caisse', subtitle: 'Suivez les entrées, les sorties et le solde de votre caisse.',
-    open: 'Ouvrir la caisse', close: 'Fermer la caisse', closed: 'Caisse fermée', opened: 'Caisse ouverte',
-    balance: 'Solde actuel', today_in: 'Entrées du jour', today_out: 'Sorties du jour', today_count: 'Mouvements du jour',
-    open_amount: 'Fonds d’ouverture', close_amount: 'Montant de clôture', open_at: 'Ouverte à',
-    add_move: 'Nouveau mouvement', search_ph: 'Rechercher...', all: 'Tous les types', in: 'Entrée', out: 'Sortie',
-    th_date: 'Date / Heure', th_label: 'Libellé', th_type: 'Type', th_method: 'Méthode', th_amount: 'Montant', th_actions: 'Actions',
-    loading: 'Chargement...', none: 'Aucun mouvement.', edit: 'Modifier', delete: 'Supprimer',
+    dir: 'ltr', locale: 'fr-FR', currency: 'MRU',
+    title: 'Gestion de Caisse',
+    subtitle: 'Chaque compte a sa propre caisse. Les achats et ventes arrivent automatiquement.',
+    add_movement: 'Nouveau mouvement',
+    export: 'Exporter', refresh: 'Actualiser',
+    stat_income: 'Total Entrées',
+    stat_expense: 'Total Sorties',
+    stat_balance: 'Solde actuel',
+    stat_count: 'Nombre de mouvements',
+    history: 'Historique des mouvements',
+    search_ph: 'Rechercher description, référence...',
+    filter_type: 'Type',
+    all_types: 'Tous les types',
+    income: 'Entrée',
+    expense: 'Sortie',
+    filter_category: 'Catégorie',
+    all_categories: 'Toutes catégories',
+    start_date: 'Du', end_date: 'Au',
+    reset: 'Réinitialiser',
+    th_date: 'Date', th_type: 'Type', th_category: 'Catégorie',
+    th_desc: 'Description', th_ref: 'Référence', th_amount: 'Montant', th_actions: 'Actions', th_user: 'Compte',
+    modal_movement: 'Nouveau mouvement',
+    f_type: 'Type de mouvement',
+    f_category: 'Catégorie',
+    f_amount: 'Montant (MRU)',
+    f_desc: 'Description', f_desc_ph: 'Ex : Vente du jour, Paiement fournisseur...',
+    f_ref: 'Référence (optionnel)',
     cancel: 'Annuler', save: 'Enregistrer', saving: 'Enregistrement...',
-    modal_new: 'Nouveau mouvement', modal_edit: 'Modifier', modal_open: 'Ouvrir la caisse', modal_close: 'Fermer la caisse',
-    f_label: 'Libellé', f_type: 'Type', f_amount: 'Montant', f_method: 'Méthode', f_note: 'Note (optionnel)',
-    cash: 'Espèces', card: 'Carte', transfer: 'Virement', other: 'Autre',
-    delete_title: 'Supprimer ce mouvement ?', delete_warn: 'Action irréversible.', delete_confirm: 'Oui, supprimer',
-    ok_saved: 'Mouvement enregistré.', ok_deleted: 'Mouvement supprimé.', ok_opened: 'Caisse ouverte.', ok_closed: 'Caisse fermée.',
-    err_save: "Erreur lors de l'enregistrement.", err_delete: 'Erreur lors de la suppression.',
-    readonly: 'Mode lecture seule.', no_cash: 'Aucune caisse ouverte. Ouvrez la caisse pour commencer.',
-    expected: 'Solde attendu', diff: 'Écart',
+    cat_vente: 'Vente', cat_achat: 'Achat', cat_depense: 'Dépense',
+    cat_depot: 'Dépôt', cat_retrait: 'Retrait', cat_salaire: 'Salaire', cat_autre: 'Autre',
+    print: 'Imprimer', delete: 'Supprimer',
+    delete_title: 'Supprimer ce mouvement ?',
+    delete_q: 'Confirmez-vous la suppression de ce mouvement ?',
+    confirm_delete: 'Oui, supprimer', deleting: 'Suppression...',
+    err_load: 'Erreur de chargement.',
+    ok_movement: 'Mouvement ajouté.',
+    ok_deleted: 'Mouvement supprimé.',
+    warn_amount: 'Entrez un montant > 0.',
+    loading: 'Chargement...',
+    none_movement: 'Aucun mouvement.',
+    balance_after: 'Solde après ce mouvement :',
+    today_income: "Entrées aujourd'hui",
+    today_expense: "Sorties aujourd'hui",
+    my_cash: 'Ma caisse',
+    all_cash: 'Toutes les caisses (Admin)',
+    auto: 'Auto',
+    manual: 'Manuel',
   },
   ar: {
-    dir: 'rtl', title: 'إدارة الصندوق', subtitle: 'تابع المداخيل والمصاريف ورصيد الصندوق.',
-    open: 'فتح الصندوق', close: 'إغلاق الصندوق', closed: 'الصندوق مغلق', opened: 'الصندوق مفتوح',
-    balance: 'الرصيد الحالي', today_in: 'مداخيل اليوم', today_out: 'مصاريف اليوم', today_count: 'حركات اليوم',
-    open_amount: 'رصيد الافتتاح', close_amount: 'مبلغ الإغلاق', open_at: 'فُتح في',
-    add_move: 'حركة جديدة', search_ph: 'ابحث...', all: 'كل الأنواع', in: 'دخل', out: 'خرج',
-    th_date: 'التاريخ', th_label: 'البيان', th_type: 'النوع', th_method: 'طريقة الدفع', th_amount: 'المبلغ', th_actions: 'إجراءات',
-    loading: 'جارٍ التحميل...', none: 'لا توجد حركات.', edit: 'تعديل', delete: 'حذف',
+    dir: 'rtl', locale: 'ar-u-nu-latn', currency: 'أوقية',
+    title: 'إدارة الصندوق',
+    subtitle: 'لكل حساب صندوقه الخاص. المشتريات والمبيعات تصل تلقائيًا.',
+    add_movement: 'حركة جديدة',
+    export: 'تصدير', refresh: 'تحديث',
+    stat_income: 'إجمالي المداخيل',
+    stat_expense: 'إجمالي المصاريف',
+    stat_balance: 'الرصيد الحالي',
+    stat_count: 'عدد الحركات',
+    history: 'سجل الحركات',
+    search_ph: 'ابحث بالوصف أو المرجع...',
+    filter_type: 'النوع',
+    all_types: 'كل الأنواع',
+    income: 'دخول',
+    expense: 'خروج',
+    filter_category: 'الفئة',
+    all_categories: 'كل الفئات',
+    start_date: 'من', end_date: 'إلى',
+    reset: 'إعادة تعيين',
+    th_date: 'التاريخ', th_type: 'النوع', th_category: 'الفئة',
+    th_desc: 'الوصف', th_ref: 'المرجع', th_amount: 'المبلغ', th_actions: 'إجراءات', th_user: 'الحساب',
+    modal_movement: 'حركة جديدة',
+    f_type: 'نوع الحركة',
+    f_category: 'الفئة',
+    f_amount: 'المبلغ (أوقية)',
+    f_desc: 'الوصف', f_desc_ph: 'مثال : مبيعات اليوم، دفع للمورد...',
+    f_ref: 'المرجع (اختياري)',
     cancel: 'إلغاء', save: 'حفظ', saving: 'جارٍ الحفظ...',
-    modal_new: 'حركة جديدة', modal_edit: 'تعديل', modal_open: 'فتح الصندوق', modal_close: 'إغلاق الصندوق',
-    f_label: 'البيان', f_type: 'النوع', f_amount: 'المبلغ', f_method: 'طريقة الدفع', f_note: 'ملاحظة',
-    cash: 'نقدًا', card: 'بطاقة', transfer: 'تحويل', other: 'أخرى',
-    delete_title: 'حذف هذه الحركة؟', delete_warn: 'لا يمكن التراجع.', delete_confirm: 'نعم، احذف',
-    ok_saved: 'تم الحفظ.', ok_deleted: 'تم الحذف.', ok_opened: 'تم الفتح.', ok_closed: 'تم الإغلاق.',
-    err_save: 'حدث خطأ.', err_delete: 'حدث خطأ.',
-    readonly: 'وضع القراءة فقط.', no_cash: 'لا يوجد صندوق مفتوح.',
-    expected: 'الرصيد المتوقع', diff: 'الفرق',
+    cat_vente: 'بيع', cat_achat: 'شراء', cat_depense: 'مصروف',
+    cat_depot: 'إيداع', cat_retrait: 'سحب', cat_salaire: 'راتب', cat_autre: 'أخرى',
+    print: 'طباعة', delete: 'حذف',
+    delete_title: 'حذف هذه الحركة؟',
+    delete_q: 'هل تؤكد حذف هذه الحركة؟',
+    confirm_delete: 'نعم، احذف', deleting: 'جارٍ الحذف...',
+    err_load: 'تعذر التحميل.',
+    ok_movement: 'تمت إضافة الحركة.',
+    ok_deleted: 'تم حذف الحركة.',
+    warn_amount: 'أدخل مبلغًا أكبر من صفر.',
+    loading: 'جارٍ التحميل...',
+    none_movement: 'لا توجد حركات.',
+    balance_after: 'الرصيد بعد هذه الحركة :',
+    today_income: 'مداخيل اليوم',
+    today_expense: 'مصاريف اليوم',
+    my_cash: 'صندوقي',
+    all_cash: 'كل الصناديق (مدير)',
+    auto: 'تلقائي',
+    manual: 'يدوي',
   },
 };
 
-const emptyForm = () => ({ label: '', type: 'in', amount: '', method: 'cash', note: '' });
-const formatMoney = (v, locale) => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'fr-FR', { style: 'currency', currency: 'MRU', maximumFractionDigits: 0 }).format(Number(v || 0));
-const formatDateTime = (d, locale) => (!d ? '—' : new Date(d).toLocaleString(locale === 'ar' ? 'ar-EG' : 'fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }));
+const CATEGORIES = [
+  { value: 'vente', fr: 'Vente', ar: 'بيع' },
+  { value: 'achat', fr: 'Achat', ar: 'شراء' },
+  { value: 'depense', fr: 'Dépense', ar: 'مصروف' },
+  { value: 'depot', fr: 'Dépôt', ar: 'إيداع' },
+  { value: 'retrait', fr: 'Retrait', ar: 'سحب' },
+  { value: 'salaire', fr: 'Salaire', ar: 'راتب' },
+  { value: 'autre', fr: 'Autre', ar: 'أخرى' },
+];
 
-const normalizeMove = (m) => ({
-  ...m, label: m.label || m.description || m.libelle || '', method: m.method || m.payment_method || 'cash',
-  note: m.note || m.notes || '', type: m.type, amount: Number(m.amount || 0),
-});
-
-const denormalizeMove = (payload) => ({
-  label: payload.label, description: payload.label, type: payload.type, amount: payload.amount,
-  method: payload.method, payment_method: payload.method, note: payload.note, notes: payload.note,
-  caisse_id: payload.caisse_id, created_by: payload.created_by,
-});
-
-const Caises = ({ user: userProp }) => {
-  const { lang } = useLanguage();
-  const t = I18N[lang] || I18N.fr;
-
-  const [loggedUser, setLoggedUser] = useState(userProp || null);
-  useEffect(() => {
-    if (userProp) { setLoggedUser(userProp); return; }
-    const load = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) return;
-      const { data: profile } = await supabase.from('profiles').select('role,status,name').eq('id', session.user.id).single();
-      setLoggedUser({ 
-        id: session.user.id, email: session.user.email, name: profile?.name || session.user.email, 
-        role: String(profile?.role || session.user.user_metadata?.role || 'cashier').toLowerCase(), status: profile?.status || 'active' 
-      });
-    };
-    load();
-  }, [userProp]);
-
-  const role = String(loggedUser?.role || '').toLowerCase();
-  const isAdmin = ['admin', 'administrateur', 'administrator'].includes(role);
-  const canWrite = isAdmin || role === 'manager' || role === 'cashier';
-  const canDelete = isAdmin;
-
-  const [caisse, setCaisse] = useState(null);
-  const [moves, setMoves] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('all');
-  const [showForm, setShowForm] = useState(false);
-  const [showDelete, setShowDelete] = useState(false);
-  const [showOpen, setShowOpen] = useState(false);
-  const [showClose, setShowClose] = useState(false);
-  const [currentMove, setCurrentMove] = useState(null);
-  const [formData, setFormData] = useState(emptyForm());
-  const [openAmount, setOpenAmount] = useState('');
-  const [closeAmount, setCloseAmount] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
-
-  const showToast = (message, type = 'success') => {
-    setToast({ show: true, message, type });
-    setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 4000);
-  };
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const { data: caisseData, error: caisseErr } = await supabase.from('caisse').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (caisseErr) throw caisseErr;
-      setCaisse(caisseData || null);
-      
-      const { data: movesData, error } = await supabase.from('cash_movements').select('*').order('created_at', { ascending: false });
-      if (error) throw error;
-      setMoves((movesData || []).map(normalizeMove));
-    } catch (e) { 
-      console.error(e); 
-      showToast(e.message, 'error'); 
-    } finally { 
-      setLoading(false); 
-    }
-  };
-
-  useEffect(() => { fetchData(); }, []);
-
-  const stats = useMemo(() => {
-    const today = new Date().toDateString();
-    const todayMoves = moves.filter(m => new Date(m.created_at).toDateString() === today);
-    const totalIn = todayMoves.filter(m => m.type === 'in').reduce((s, m) => s + Number(m.amount || 0), 0);
-    const totalOut = todayMoves.filter(m => m.type === 'out').reduce((s, m) => s + Number(m.amount || 0), 0);
-    return { totalIn, totalOut, count: todayMoves.length, balance: Number(caisse?.open_amount || 0) + totalIn - totalOut };
-  }, [moves, caisse]);
-
-  const filtered = useMemo(() => {
-    const needle = search.toLowerCase();
-    return moves.filter(m => {
-      const okSearch = !search || (m.label || '').toLowerCase().includes(needle);
-      const okType = filterType === 'all' || m.type === filterType;
-      return okSearch && okType;
-    });
-  }, [moves, search, filterType]);
-
-  // ✅ OUVERTURE
-  const handleOpenCaisse = async (e) => {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const userEmail = sessionData?.session?.user?.email || 'admin';
-      const montant = Number(openAmount);
-
-      if (openAmount === '' || !Number.isFinite(montant) || montant < 0) {
-        throw new Error('Veuillez saisir un montant valide.');
-      }
-
-      // On essaie d'insérer
-      const { data, error } = await supabase
-        .from('caisse')
-        .insert([{ 
-          open_amount: montant, 
-          status: 'open', 
-          opened_by: userEmail,
-          opened_at: new Date().toISOString()
-        }])
-        .select()
-        .single();
-
-      if (error) {
-        // Si c'est une erreur RLS, on affiche un message clair
-        if (error.code === '42501' || error.message.includes('row-level security')) {
-          throw new Error("Accès refusé par Supabase (RLS). Vérifiez les Politiques de la table 'caisse'.");
-        }
-        throw new Error(error.message);
-      }
-
-      setCaisse(data);
-      setShowOpen(false);
-      setOpenAmount('');
-      showToast('Caisse ouverte avec succès !');
-      await fetchData();
-
-    } catch (error) {
-      console.error('ERREUR OUVERTURE:', error);
-      showToast(error.message || 'Erreur inconnue', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleCloseCaisse = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      if (caisse?.id) {
-        const { error } = await supabase.from('caisse').update({ 
-          status: 'closed', 
-          close_amount: Number(closeAmount || stats.balance), 
-          closed_at: new Date().toISOString() 
-        }).eq('id', caisse.id);
-        if (error) throw error;
-      }
-      setCaisse(null);
-      setShowClose(false);
-      setCloseAmount('');
-      showToast(t.ok_closed);
-    } catch (err) { 
-      showToast(err.message || t.err_save, 'error'); 
-    } finally { 
-      setSaving(false); 
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    setSaving(true);
-    try {
-      const payload = { 
-        label: formData.label, type: formData.type, amount: Number(formData.amount || 0), 
-        method: formData.method, note: formData.note, caisse_id: caisse?.id || null, created_by: loggedUser?.email || '' 
-      };
-      if (currentMove) {
-        const { error } = await supabase.from('cash_movements').update(denormalizeMove(payload)).eq('id', currentMove.id);
-        if (error) throw error;
-        setMoves(prev => prev.map(m => m.id === currentMove.id ? { ...m, ...normalizeMove(payload), id: currentMove.id, created_at: m.created_at } : m));
-      } else {
-        const { data, error } = await supabase.from('cash_movements').insert({ ...denormalizeMove(payload), created_at: new Date().toISOString() }).select().single();
-        if (error) throw error;
-        setMoves(prev => [normalizeMove(data), ...prev]);
-      }
-      setShowForm(false);
-      showToast(t.ok_saved);
-    } catch (err) { 
-      showToast(err.message || t.err_save, 'error'); 
-    } finally { 
-      setSaving(false); 
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!canDelete || !currentMove) return;
-    setSaving(true);
-    try {
-      const { error } = await supabase.from('cash_movements').delete().eq('id', currentMove.id);
-      if (error) throw error;
-      setMoves(prev => prev.filter(m => m.id !== currentMove.id));
-      setShowDelete(false);
-      showToast(t.ok_deleted);
-    } catch (err) { 
-      showToast(err.message || t.err_delete, 'error'); 
-    } finally { 
-      setSaving(false); 
-    }
-  };
-
-  const methodLabel = (m) => ({ cash: t.cash, card: t.card, transfer: t.transfer, other: t.other }[m] || m);
-
-  const onClickOpen = () => { setShowOpen(true); };
-  const onClickClose = () => { setCloseAmount(String(stats.balance)); setShowClose(true); };
-  const onClickAdd = () => { setCurrentMove(null); setFormData(emptyForm()); setShowForm(true); };
-
-  return (
-    <div className="caisse-page" dir={t.dir} lang={lang}>
-      <style>{`
-        .caisse-page{--ink:#14213d;--muted:#66748b;--line:#e3e9f2;--bg:#f8fafc;--primary:#1f5eea;--primary-soft:#e8efff;--green:#0f9d74;--green-soft:#def7ee;--red:#d63c4a;--red-soft:#fde8ea;--amber:#e08a0b;--amber-soft:#fff0d6;width:100%;min-height:100vh;padding:clamp(10px,2vw,22px);background:var(--bg);color:var(--ink);font-family:Inter,'Segoe UI',system-ui,sans-serif}
-        .caisse-page[lang="ar"]{font-family:Cairo,'Segoe UI',Tahoma,sans-serif;line-height:1.7}
-        .caisse-page *{box-sizing:border-box}
-        .caisse-header{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;margin-bottom:20px}
-        .caisse-header h1{margin:0 0 7px;font-size:clamp(23px,1.6vw + 15px,32px);font-weight:800;display:flex;gap:12px;align-items:center}
-        .caisse-header p{margin:0;color:var(--muted)}
-        .btn-primary,.btn-success,.btn-danger,.btn-cancel{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:11px 18px;border:none;border-radius:10px;font-weight:700;cursor:pointer;transition:0.2s}
-        .btn-primary{background:var(--primary);color:#fff}.btn-success{background:#0f9d74;color:#fff}.btn-danger{background:var(--red);color:#fff}.btn-cancel{background:#fff;border:1px solid var(--line);color:var(--ink)}
-        .btn-success:hover,.btn-primary:hover,.btn-danger:hover{filter:brightness(.92)}
-        .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
-        .stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 4px 14px rgba(20,33,61,.04)}
-        .stat small{color:var(--muted);font-weight:700}.stat b{display:block;margin-top:6px;font-size:clamp(20px,1.4vw + 14px,28px)}
-        .stat.green b{color:var(--green)}.stat.red b{color:var(--red)}.stat.blue b{color:var(--primary)}
-        .status-pill{display:inline-flex;gap:8px;align-items:center;padding:6px 12px;border-radius:99px;font-weight:700;font-size:13px}.pill-open{background:var(--green-soft);color:var(--green)}.pill-closed{background:#f1f5f9;color:#64748b}
-        .card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 4px 14px rgba(20,33,61,.04)}
-        .filters{display:flex;flex-wrap:wrap;gap:12px;padding:15px 20px;border-bottom:1px solid var(--line)}
-        .input{height:46px;padding:0 14px;border:1px solid #d9e1ed;border-radius:9px;background:#fff;font-size:16px;outline:none;width:100%}
-        .search{position:relative;flex:1 1 260px}.search i{position:absolute;top:50%;inset-inline-start:15px;transform:translateY(-50%);color:var(--muted)}
-        .search .input{padding-inline-start:42px}.filters select{flex:0 1 200px}
-        .table-wrap{overflow-x:auto}.table{width:100%;min-width:720px;border-collapse:collapse}.table th{padding:15px 18px;background:#f8fafc;color:var(--muted);text-align:start;font-size:12px;font-weight:800;border-bottom:1px solid var(--line);white-space:nowrap}.table td{padding:15px 18px;border-bottom:1px solid var(--line);font-size:14px}
-        .badge{display:inline-flex;padding:6px 11px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}.badge-in{background:var(--green-soft);color:var(--green)}.badge-out{background:var(--red-soft);color:var(--red)}
-        .actions{display:flex;justify-content:flex-end;gap:8px}.icon-btn{width:38px;height:38px;border-radius:9px;border:1px solid transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:0.2s}.icon-edit{background:var(--primary-soft);color:var(--primary);border-color:#c9daff}.icon-del{background:var(--red-soft);color:var(--red);border-color:#f6c8cd}.icon-del:disabled{opacity:.35;cursor:not-allowed}
-        .overlay{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px)}.modal{width:100%;max-width:520px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.2)}.modal-h{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;background:#f8fafc;border-bottom:1px solid var(--line)}.modal-h h3{margin:0}.modal-b{padding:20px}.form-group{margin-bottom:16px}.form-group label{display:block;margin-bottom:7px;font-weight:700;font-size:14px;color:#4b5b75}.modal-f{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;background:#f8fafc;border-top:1px solid var(--line)}
-        .toast{position:fixed;top:16px;inset-inline-end:16px;background:#fff;padding:13px 18px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.1);font-weight:600;z-index:11000;border-inline-start:4px solid var(--green);animation:slideIn 0.3s ease}
-        .toast.error{border-inline-start-color:var(--red)}
-        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
-        .empty{padding:50px 20px;text-align:center;color:var(--muted)}
-        @media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}}
-        @media(max-width:560px){.stats{grid-template-columns:1fr}.caisse-header{flex-direction:column}.caisse-header .btn-primary,.caisse-header .btn-success,.caisse-header .btn-danger{width:100%}.filters{flex-direction:column}.filters select{flex:1 1 auto;width:100%}.overlay{align-items:flex-end;padding:0}.modal{border-radius:18px 18px 0 0;max-height:90dvh}}
-      `}</style>
-      <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
-
-      <div className="caisse-header">
-        <div>
-          <h1><i className="fas fa-cash-register" style={{ color: 'var(--primary)' }} /> {t.title}</h1>
-          <p>{t.subtitle}</p>
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {caisse ? (
-            <button type="button" className="btn-danger" onClick={onClickClose}>
-              <i className="fas fa-lock" /> {t.close}
-            </button>
-          ) : (
-            <button type="button" className="btn-success" onClick={onClickOpen}>
-              <i className="fas fa-lock-open" /> {t.open}
-            </button>
-          )}
-          {caisse && canWrite && (
-            <button type="button" className="btn-primary" onClick={onClickAdd}>
-              <i className="fas fa-plus" /> {t.add_move}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {!canWrite && <div style={{ background: 'var(--amber-soft)', border: '1px solid #f5dcb0', padding: '13px 16px', borderRadius: 11, color: '#94590a', marginBottom: 16 }}>{t.readonly}</div>}
-
-      <div className="stats">
-        <div className="stat blue"><small>{t.balance}</small><b>{formatMoney(stats.balance, lang)}</b><span className={`status-pill ${caisse ? 'pill-open' : 'pill-closed'}`}>{caisse ? t.opened : t.closed}</span></div>
-        <div className="stat green"><small>{t.today_in}</small><b>+ {formatMoney(stats.totalIn, lang)}</b></div>
-        <div className="stat red"><small>{t.today_out}</small><b>- {formatMoney(stats.totalOut, lang)}</b></div>
-        <div className="stat"><small>{t.today_count}</small><b>{stats.count}</b>{caisse && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>{t.open_amount} : {formatMoney(caisse.open_amount, lang)} • {t.open_at} {formatDateTime(caisse.opened_at || caisse.created_at, lang)}</div>}</div>
-      </div>
-
-      {!caisse && !loading && <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', padding: '14px 16px', borderRadius: 12, marginBottom: 16, color: '#9a3412' }}><i className="fas fa-info-circle" /> {' '}{t.no_cash}</div>}
-
-      <div className="card">
-        <div className="filters">
-          <div className="search"><i className="fas fa-search" /><input className="input" placeholder={t.search_ph} value={search} onChange={e => setSearch(e.target.value)} /></div>
-          <select className="input" value={filterType} onChange={e => setFilterType(e.target.value)}>
-            <option value="all">{t.all}</option>
-            <option value="in">{t.in}</option>
-            <option value="out">{t.out}</option>
-          </select>
-        </div>
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>{t.th_date}</th><th>{t.th_label}</th><th>{t.th_type}</th><th>{t.th_method}</th><th>{t.th_amount}</th>{canWrite && <th style={{ textAlign: 'end' }}>{t.th_actions}</th>}</tr></thead>
-            <tbody>
-              {loading ? <tr><td colSpan={6} className="empty">{t.loading}</td></tr>
-                : filtered.length === 0 ? <tr><td colSpan={6} className="empty">{t.none}</td></tr>
-                  : filtered.map(m => (
-                    <tr key={m.id}>
-                      <td style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{formatDateTime(m.created_at, lang)}</td>
-                      <td><b>{m.label}</b>{m.note && <div style={{ color: 'var(--muted)', fontSize: 12 }}>{m.note}</div>}</td>
-                      <td><span className={`badge ${m.type === 'in' ? 'badge-in' : 'badge-out'}`}>{m.type === 'in' ? t.in : t.out}</span></td>
-                      <td>{methodLabel(m.method)}</td>
-                      <td style={{ fontWeight: 800, color: m.type === 'in' ? 'var(--green)' : 'var(--red)' }}>{m.type === 'in' ? '+' : '-'} {formatMoney(m.amount, lang)}</td>
-                      {canWrite && <td><div className="actions">
-                        <button type="button" className="icon-btn icon-edit" onClick={() => { setCurrentMove(m); setFormData({ label: m.label || '', type: m.type, amount: String(m.amount || ''), method: m.method || 'cash', note: m.note || '' }); setShowForm(true); }} title={t.edit}><i className="fas fa-pen" /></button>
-                        <button type="button" className="icon-btn icon-del" disabled={!canDelete} onClick={() => { setCurrentMove(m); setShowDelete(true); }} title={t.delete}><i className="fas fa-trash-alt" /></button>
-                      </div></td>}
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* MODAL MOUVEMENT */}
-      {showForm && (
-        <div className="overlay" onMouseDown={e => e.target === e.currentTarget && setShowForm(false)}>
-          <div className="modal">
-            <div className="modal-h">
-              <h3>{currentMove ? t.modal_edit : t.modal_new}</h3>
-              <button type="button" className="icon-btn" onClick={() => setShowForm(false)}><i className="fas fa-times" /></button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-b">
-                <div className="form-group"><label>{t.f_label}</label><input className="input" required value={formData.label} onChange={e => setFormData({ ...formData, label: e.target.value })} /></div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                  <div className="form-group"><label>{t.f_type}</label><select className="input" value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })}><option value="in">{t.in}</option><option value="out">{t.out}</option></select></div>
-                  <div className="form-group"><label>{t.f_amount}</label><input className="input" type="number" min="0" step="0.01" required value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} /></div>
-                </div>
-                <div className="form-group"><label>{t.f_method}</label><select className="input" value={formData.method} onChange={e => setFormData({ ...formData, method: e.target.value })}><option value="cash">{t.cash}</option><option value="card">{t.card}</option><option value="transfer">{t.transfer}</option><option value="other">{t.other}</option></select></div>
-                <div className="form-group"><label>{t.f_note}</label><input className="input" value={formData.note} onChange={e => setFormData({ ...formData, note: e.target.value })} /></div>
-              </div>
-              <div className="modal-f">
-                <button type="button" className="btn-cancel" onClick={() => setShowForm(false)}>{t.cancel}</button>
-                <button type="submit" className="btn-primary" disabled={saving}>{saving ? t.saving : t.save}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL OUVRIR */}
-      {showOpen && (
-        <div className="overlay" onMouseDown={e => e.target === e.currentTarget && setShowOpen(false)}>
-          <div className="modal">
-            <div className="modal-h">
-              <h3>{t.modal_open}</h3>
-              <button type="button" className="icon-btn" onClick={() => setShowOpen(false)}><i className="fas fa-times" /></button>
-            </div>
-            <form onSubmit={handleOpenCaisse}>
-              <div className="modal-b">
-                <div className="form-group">
-                  <label>{t.open_amount}</label>
-                  <input className="input" type="number" min="0" step="0.01" required autoFocus value={openAmount} onChange={e => setOpenAmount(e.target.value)} />
-                </div>
-              </div>
-              <div className="modal-f">
-                <button type="button" className="btn-cancel" onClick={() => setShowOpen(false)}>{t.cancel}</button>
-                <button type="submit" className="btn-success" disabled={saving}>
-                  {saving ? <><i className="fas fa-spinner fa-spin" /> Chargement...</> : <><i className="fas fa-lock-open" /> {t.open}</>}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL FERMER */}
-      {showClose && (
-        <div className="overlay" onMouseDown={e => e.target === e.currentTarget && setShowClose(false)}>
-          <div className="modal">
-            <div className="modal-h">
-              <h3>{t.modal_close}</h3>
-              <button type="button" className="icon-btn" onClick={() => setShowClose(false)}><i className="fas fa-times" /></button>
-            </div>
-            <form onSubmit={handleCloseCaisse}>
-              <div className="modal-b">
-                <p style={{ color: 'var(--muted)' }}>{t.expected} : <b style={{ color: 'var(--ink)' }}>{formatMoney(stats.balance, lang)}</b></p>
-                <div className="form-group">
-                  <label>{t.close_amount}</label>
-                  <input className="input" type="number" min="0" step="0.01" required value={closeAmount} onChange={e => setCloseAmount(e.target.value)} />
-                </div>
-                <p style={{ color: 'var(--muted)' }}>{t.diff} : <b>{formatMoney(Number(closeAmount || 0) - stats.balance, lang)}</b></p>
-              </div>
-              <div className="modal-f">
-                <button type="button" className="btn-cancel" onClick={() => setShowClose(false)}>{t.cancel}</button>
-                <button type="submit" className="btn-danger" disabled={saving}>{saving ? t.saving : t.close}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL SUPPRIMER */}
-      {showDelete && currentMove && (
-        <div className="overlay" onMouseDown={e => e.target === e.currentTarget && setShowDelete(false)}>
-          <div className="modal" style={{ maxWidth: 420 }}>
-            <div className="modal-b" style={{ textAlign: 'center' }}>
-              <h3>{t.delete_title}</h3>
-              <p style={{ color: 'var(--muted)' }}>{t.delete_warn}</p>
-              <b>{currentMove.label} — {formatMoney(currentMove.amount, lang)}</b>
-            </div>
-            <div className="modal-f" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn-cancel" onClick={() => setShowDelete(false)}>{t.cancel}</button>
-              <button type="button" className="btn-danger" onClick={handleDelete} disabled={saving}>{t.delete_confirm}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TOAST */}
-      {toast.show && (
-        <div className={`toast ${toast.type === 'error' ? 'error' : ''}`}>
-          <i className={`fas ${toast.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`} style={{ marginRight: 8, color: toast.type === 'error' ? 'var(--red)' : 'var(--green)' }} />
-          {toast.message}
-        </div>
-      )}
-    </div>
-  );
+const formatMoney = (v, cur = 'MRU') => {
+  const n = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(v) || 0);
+  return `${n} ${cur}`;
+};
+const formatDateTime = (v, locale) => {
+  if (!v) return '—';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+const catLabel = (val, lang) => {
+  const c = CATEGORIES.find((x) => x.value === val);
+  if (!c) return val || '—';
+  return lang === 'ar' ? c.ar : c.fr;
+};
+const isAuto = (m) => {
+  const d = String(m.description || '') + ' ' + String(m.reason || '');
+  return d.includes('automatique') || d.includes('تلقائي');
 };
 
-export default Caises;
+export default function CashRegisterPage() {
+  const { lang } = useLanguage();
+  const t = I18N[lang] || I18N.fr;
+  const cur = t.currency;
+// ✅ Cacher / Afficher les chiffres - même clé que les autres pages
+const [showStats, setShowStats] = useState(() => {
+  return localStorage.getItem('gestistock_hide_stats') !== '1';
+});
+
+const toggleStats = () => {
+  setShowStats(prev => {
+    const next = !prev;
+    localStorage.setItem('gestistock_hide_stats', next ? '0' : '1');
+    return next;
+  });
+};
+
+const mask = (value) => showStats ? value : '••••';
+const maskMoney = (value) => showStats ? formatMoney(value, cur) : '••••';
+
+  const [movements, setMovements] = useState([]);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  const [showMovement, setShowMovement] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [movementToDelete, setMovementToDelete] = useState(null);
+  const [movementForm, setMovementForm] = useState({ type: 'income', category: 'vente', amount: '', description: '', reference: '' });
+
+  const [toasts, setToasts] = useState([]);
+  const showToast = useCallback((message, variant = 'success') => {
+    const id = Date.now();
+    setToasts((p) => [...p, { id, message, variant }]);
+    setTimeout(() => setToasts((p) => p.filter((x) => x.id !== id)), 4000);
+  }, []);
+
+  // ============ CHARGEMENT AVEC FILTRE PAR COMPTE ============
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { setMovements([]); setLoading(false); return; }
+      setCurrentUser(user);
+
+      // Vérifie si Admin dans profiles
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      const admin = String(profile?.role || '').toLowerCase() === 'admin' || user.email === 'meddelile@gmail.com';
+      setIsAdmin(admin);
+
+      let query = supabase.from('cash_movements').select('*').order('created_at', { ascending: false });
+
+      // Si ce n'est PAS admin -> ne voit que ses mouvements
+      if (!admin) {
+        query = query.eq('user_id', user.id);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+      setMovements(data || []);
+    } catch (e) {
+      console.error(e);
+      showToast(t.err_load, 'danger');
+    } finally { setLoading(false); }
+  }, [showToast, t.err_load]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  // ============ STATS ============
+  const stats = useMemo(() => {
+    const income = movements.filter((m) => m.type === 'income').reduce((s, m) => s + Number(m.amount || 0), 0);
+    const expense = movements.filter((m) => m.type === 'expense').reduce((s, m) => s + Number(m.amount || 0), 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const todayIncome = movements.filter((m) => m.type === 'income' && String(m.created_at || '').slice(0, 10) === today).reduce((s, m) => s + Number(m.amount || 0), 0);
+    const todayExpense = movements.filter((m) => m.type === 'expense' && String(m.created_at || '').slice(0, 10) === today).reduce((s, m) => s + Number(m.amount || 0), 0);
+    return { income, expense, balance: income - expense, count: movements.length, todayIncome, todayExpense };
+  }, [movements]);
+
+  const filteredMovements = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return movements.filter((m) => {
+      if (typeFilter !== 'all' && m.type !== typeFilter) return false;
+      if (categoryFilter !== 'all' && m.category !== categoryFilter) return false;
+      if (q && !String(m.description || '').toLowerCase().includes(q) && !String(m.reason || '').toLowerCase().includes(q) && !String(m.reference || '').toLowerCase().includes(q)) return false;
+      const d = String(m.created_at || '').slice(0, 10);
+      if (startDate && d < startDate) return false;
+      if (endDate && d > endDate) return false;
+      return true;
+    });
+  }, [movements, typeFilter, categoryFilter, search, startDate, endDate]);
+
+  const hasFilters = Boolean(search || typeFilter !== 'all' || categoryFilter !== 'all' || startDate || endDate);
+  const resetFilters = () => { setSearch(''); setTypeFilter('all'); setCategoryFilter('all'); setStartDate(''); setEndDate(''); };
+
+  // ============ AJOUT MOUVEMENT MANUEL ============
+  const handleAddMovement = async () => {
+    if (!Number(movementForm.amount) || Number(movementForm.amount) <= 0) return showToast(t.warn_amount, 'warning');
+    setSaving(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const { error } = await supabase.from('cash_movements').insert([{
+        type: movementForm.type,
+        category: movementForm.category,
+        amount: Number(movementForm.amount),
+        description: movementForm.description.trim() || catLabel(movementForm.category, lang),
+        reason: movementForm.description.trim() || catLabel(movementForm.category, lang),
+        reference: movementForm.reference.trim() || null,
+        register_id: null,
+        user_id: user?.id || null,
+        created_by: user?.email || null,
+      }]);
+      if (error) throw error;
+      setShowMovement(false);
+      setMovementForm({ type: 'income', category: 'vente', amount: '', description: '', reference: '' });
+      showToast(t.ok_movement);
+      await loadData();
+    } catch (e) { console.error(e); showToast(e.message, 'danger'); }
+    finally { setSaving(false); }
+  };
+
+  const confirmDeleteMovement = (m) => { setMovementToDelete(m); setShowDelete(true); };
+  const deleteMovement = async () => {
+    if (!movementToDelete) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from('cash_movements').delete().eq('id', movementToDelete.id);
+      if (error) throw error;
+      setShowDelete(false); setMovementToDelete(null);
+      showToast(t.ok_deleted);
+      await loadData();
+    } catch (e) { console.error(e); showToast(e.message, 'danger'); }
+    finally { setDeleting(false); }
+  };
+
+  const printCaisse = () => {
+    const rows = filteredMovements.map((m) => `<tr><td>${formatDateTime(m.created_at, t.locale)}</td><td>${m.type === 'income' ? t.income : t.expense}</td><td>${catLabel(m.category, lang)}</td><td>${m.description || m.reason || ''}</td><td>${m.type === 'income' ? '+' : '-'}${formatMoney(m.amount, cur)}</td></tr>`).join('');
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) return;
+    win.document.write(`<!DOCTYPE html><html lang="${lang}" dir="${t.dir}"><head><meta charset="UTF-8"><title>${t.title}</title><style>body{font-family:Arial;padding:30px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:10px;text-align:${t.dir === 'rtl' ? 'right' : 'left'}}th{background:#eee}</style></head><body><h2>${t.title} - ${currentUser?.email || ''}</h2><p>${t.stat_income} : ${formatMoney(stats.income, cur)} | ${t.stat_expense} : ${formatMoney(stats.expense, cur)} | ${t.stat_balance} : ${formatMoney(stats.balance, cur)}</p><table><thead><tr><th>${t.th_date}</th><th>${t.th_type}</th><th>${t.th_category}</th><th>${t.th_desc}</th><th>${t.th_amount}</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=function(){window.print()}</script></body></html>`);
+    win.document.close();
+  };
+
+  const exportCSV = () => {
+    const rows = [[t.th_date, t.th_type, t.th_category, t.th_desc, t.th_ref, t.th_amount, t.th_user],
+      ...filteredMovements.map((m) => [formatDateTime(m.created_at, t.locale), m.type === 'income' ? t.income : t.expense, catLabel(m.category, lang), m.description || m.reason || '', m.reference || '', m.amount, m.created_by || ''])];
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'Caisse.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="container-fluid py-4" dir={t.dir} lang={lang}>
+      <ToastContainer position="top-end" className="p-3">
+        {toasts.map((toast) => (
+          <Toast key={toast.id} onClose={() => setToasts((p) => p.filter((x) => x.id !== toast.id))} bg={toast.variant} autohide delay={4000}>
+            <Toast.Body className="text-white">{toast.message}</Toast.Body>
+          </Toast>
+        ))}
+      </ToastContainer>
+
+      {/* HEADER */}
+      <Card className="shadow-sm mb-4">
+        <Card.Header className="bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h5 className="mb-0"><FaCashRegister className="me-2" />{t.title} {isAdmin ? <Badge bg="warning" text="dark" className="ms-2"><FaUserShield className="me-1" />{t.all_cash}</Badge> : <Badge bg="success" className="ms-2">{t.my_cash}</Badge>}</h5>
+          <div className="d-flex gap-2">
+            <Button variant="light" size="sm" onClick={loadData}><FaSyncAlt /> {t.refresh}</Button>
+            <Button variant="outline-light" size="sm" onClick={exportCSV}><FaDownload /> {t.export}</Button>
+            <Button variant="outline-light" size="sm" onClick={printCaisse}><FaPrint /> {t.print}</Button>
+            <Button variant="success" size="sm" onClick={() => setShowMovement(true)}><FaPlus /> {t.add_movement}</Button>
+          </div>
+        </Card.Header>
+        <Card.Body>
+          <p className="text-muted mb-1">{t.subtitle}</p>
+         <div className="small text-muted">
+  {lang === 'ar' ? 'متصل بـ : ' : 'Connecté : '} <strong>{currentUser?.email || '...'}</strong> — {t.today_income} : <strong className="text-success">{maskMoney(stats.todayIncome)}</strong> — {t.today_expense} : <strong className="text-danger">{maskMoney(stats.todayExpense)}</strong>
+</div>
+        </Card.Body>
+      </Card>
+
+      {/* STATS */}
+      {/* BOUTON CACHER / AFFICHER */}
+
+{/* STATS */}
+<Row className="mb-4 g-3">
+  <Col md={3}>
+    <Card className="bg-success text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_income}</h6>
+          <h2 className="mb-0">{maskMoney(stats.income)}</h2>
+        </div>
+        <FaArrowUp size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col md={3}>
+    <Card className="bg-danger text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_expense}</h6>
+          <h2 className="mb-0">{maskMoney(stats.expense)}</h2>
+        </div>
+        <FaArrowDown size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col md={3}>
+    <Card className="bg-info text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_balance}</h6>
+          <h2 className="mb-0">{maskMoney(stats.balance)}</h2>
+        </div>
+        <FaCoins size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+  <Col md={3}>
+    <Card className="bg-primary text-white shadow-sm">
+      <Card.Body className="d-flex justify-content-between align-items-center">
+        <div>
+          <h6 className="mb-0">{t.stat_count}</h6>
+          <h2 className="mb-0">{mask(stats.count)}</h2>
+        </div>
+        <FaWallet size={32} />
+      </Card.Body>
+    </Card>
+  </Col>
+</Row>
+      {/* HISTORIQUE */}
+      <Card className="shadow-sm">
+        
+        <Card.Header className="bg-primary text-white"><h5 className="mb-0">{t.history} ({filteredMovements.length})</h5
+        >
+        <div className="d-flex justify-content-end mb-2">
+  <Button
+    variant={showStats ? 'outline-secondary' : 'primary'}
+    size="sm"
+    onClick={toggleStats}
+    title={showStats ? t.hide_stats : t.show_stats}
+  >
+    {showStats ? <FaEyeSlash className="me-1" /> : <FaEye className="me-1" />}
+    {showStats ? t.hide_stats : t.show_stats}
+  </Button>
+</div>
+        </Card.Header>
+        <Card.Body>
+          <Row className="mb-3 g-2">
+            <Col md={3}><Form.Group><Form.Label className="fw-bold"><FaSearch className="me-1" />{t.th_desc}</Form.Label><InputGroup><Form.Control placeholder={t.search_ph} value={search} onChange={(e) => setSearch(e.target.value)} />{search && <Button variant="outline-secondary" onClick={() => setSearch('')}>×</Button>}</InputGroup></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.filter_type}</Form.Label><Form.Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option value="all">{t.all_types}</option><option value="income">{t.income}</option><option value="expense">{t.expense}</option></Form.Select></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.filter_category}</Form.Label><Form.Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">{t.all_categories}</option>{CATEGORIES.map((c) => <option key={c.value} value={c.value}>{lang === 'ar' ? c.ar : c.fr}</option>)}</Form.Select></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.start_date}</Form.Label><Form.Control type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Form.Group></Col>
+            <Col md={2}><Form.Group><Form.Label className="fw-bold">{t.end_date}</Form.Label><Form.Control type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Form.Group></Col>
+            <Col md={1} className="d-flex align-items-end">{hasFilters && <Button variant="outline-secondary" className="w-100" onClick={resetFilters}><FaTimes /> {t.reset}</Button>}</Col>
+          </Row>
+
+          {loading ? (<div className="text-center py-4"><Spinner animation="border" /><p>{t.loading}</p></div>)
+          : filteredMovements.length === 0 ? (
+            <div className="text-center py-4 text-muted"><FaInfoCircle size={30} /><p className="mt-2">{t.none_movement}</p><Button variant="primary" onClick={() => setShowMovement(true)}><FaPlus className="me-1" /> {t.add_movement}</Button></div>
+          ) : (
+            <div className="table-responsive">
+              <Table striped bordered hover size="sm">
+                <thead className="table-dark"><tr><th>{t.th_date}</th><th>{t.th_type}</th><th>{t.th_category}</th><th>{t.th_desc}</th><th>{t.th_ref}</th><th className="text-end">{t.th_amount}</th>{isAdmin && <th>{t.th_user}</th>}<th></th><th style={{ width: 60 }}></th></tr></thead>
+                <tbody>
+                  {filteredMovements.map((m) => (
+                    <tr key={m.id}>
+                      <td>{formatDateTime(m.created_at, t.locale)}</td>
+                      <td><Badge bg={m.type === 'income' ? 'success' : 'danger'}>{m.type === 'income' ? <><FaArrowUp className="me-1" />{t.income}</> : <><FaArrowDown className="me-1" />{t.expense}</>}</Badge></td>
+                      <td>{catLabel(m.category, lang)}</td>
+                      <td>{m.description || m.reason || '—'}</td>
+                      <td>{m.reference || '—'}</td>
+                      <td className={`text-end fw-bold ${m.type === 'income' ? 'text-success' : 'text-danger'}`}>{m.type === 'income' ? '+' : '-'}{formatMoney(m.amount, cur)}</td>
+                      {isAdmin && <td className="small text-muted">{m.created_by || m.user_id?.slice(0, 8) || '—'}</td>}
+                      <td><Badge bg={isAuto(m) ? 'info' : 'secondary'}>{isAuto(m) ? t.auto : t.manual}</Badge></td>
+                      <td className="text-end"><Button variant="outline-danger" size="sm" onClick={() => confirmDeleteMovement(m)}><FaTrash /></Button></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr className="table-light"><td colSpan="5" className="text-end fw-bold">{t.stat_balance}</td><td className="text-end fw-bold">{formatMoney(filteredMovements.reduce((s, m) => s + (m.type === 'income' ? Number(m.amount || 0) : -Number(m.amount || 0)), 0), cur)}</td><td colSpan={isAdmin ? 3 : 2}></td></tr></tfoot>
+              </Table>
+            </div>
+          )}
+        </Card.Body>
+      </Card>
+
+      {/* MODAL MOUVEMENT */}
+      <Modal show={showMovement} onHide={() => setShowMovement(false)}>
+        <Modal.Header closeButton><Modal.Title><FaPlus className="me-2" />{t.modal_movement}</Modal.Title></Modal.Header>
+        <Modal.Body>
+          <Row className="g-2">
+            <Col md={6}><Form.Group><Form.Label>{t.f_type}</Form.Label><Form.Select value={movementForm.type} onChange={(e) => setMovementForm({ ...movementForm, type: e.target.value })}><option value="income">{t.income} (+)</option><option value="expense">{t.expense} (-)</option></Form.Select></Form.Group></Col>
+            <Col md={6}><Form.Group><Form.Label>{t.f_category}</Form.Label><Form.Select value={movementForm.category} onChange={(e) => setMovementForm({ ...movementForm, category: e.target.value })}>{CATEGORIES.map((c) => <option key={c.value} value={c.value}>{lang === 'ar' ? c.ar : c.fr}</option>)}</Form.Select></Form.Group></Col>
+            <Col md={12}><Form.Group><Form.Label>{t.f_amount}</Form.Label><Form.Control type="number" min="0" value={movementForm.amount} onChange={(e) => setMovementForm({ ...movementForm, amount: e.target.value })} placeholder="0" autoFocus /></Form.Group></Col>
+            <Col md={12}><Form.Group><Form.Label>{t.f_desc}</Form.Label><Form.Control value={movementForm.description} onChange={(e) => setMovementForm({ ...movementForm, description: e.target.value })} placeholder={t.f_desc_ph} /></Form.Group></Col>
+            <Col md={12}><Form.Group><Form.Label>{t.f_ref}</Form.Label><Form.Control value={movementForm.reference} onChange={(e) => setMovementForm({ ...movementForm, reference: e.target.value })} placeholder={t.f_ref} /></Form.Group></Col>
+          </Row>
+          <Alert variant="info" className="mt-3 mb-0">{t.stat_balance} : <strong>{formatMoney(stats.balance, cur)}</strong> — {t.balance_after} <strong>{formatMoney(stats.balance + (movementForm.type === 'income' ? Number(movementForm.amount || 0) : -Number(movementForm.amount || 0)), cur)}</strong></Alert>
+        </Modal.Body>
+        <Modal.Footer><Button variant="secondary" onClick={() => setShowMovement(false)}>{t.cancel}</Button><Button variant={movementForm.type === 'income' ? 'success' : 'danger'} onClick={handleAddMovement} disabled={saving}>{saving ? t.saving : t.save}</Button></Modal.Footer>
+      </Modal>
+
+      {/* MODAL DELETE */}
+      <Modal show={showDelete} onHide={() => setShowDelete(false)}>
+        <Modal.Header closeButton><Modal.Title>{t.delete_title}</Modal.Title></Modal.Header>
+        <Modal.Body><p>{t.delete_q}</p>{movementToDelete && <Alert variant="light">{movementToDelete.description || movementToDelete.reason} — <strong>{formatMoney(movementToDelete.amount, cur)}</strong></Alert>}</Modal.Body>
+        <Modal.Footer><Button variant="secondary" onClick={() => setShowDelete(false)}>{t.cancel}</Button><Button variant="danger" onClick={deleteMovement} disabled={deleting}>{deleting ? t.deleting : t.confirm_delete}</Button></Modal.Footer>
+      </Modal>
+    </div>
+  );
+}

@@ -346,7 +346,26 @@ const mask = (value) => showStats ? value : '••••';
     if (existingIndex >= 0) {
       setCart((prev) => prev.map((item, index) => index === existingIndex ? { ...item, quantity: Number(item.quantity) + quantity, unit_price: unitPrice, total: (Number(item.quantity) + quantity) * unitPrice } : item));
     } else {
-      const product = products.find((p) => String(p.category_id) === String(category.id) && String(p.subcategory_id) === String(subcategory.id));
+     const expectedCondition = condition === 'used' ? 'used' : 'new';
+
+const product = products.find((p) => {
+  if (
+    String(p.category_id) !== String(category.id) ||
+    String(p.subcategory_id) !== String(subcategory.id) ||
+    p.status === 'inactive'
+  ) {
+    return false;
+  }
+
+  const productCondition =
+    p.status === 'occasion'
+      ? 'used'
+      : p.status === 'neuf'
+        ? 'new'
+        : (p.condition || 'new');
+
+  return productCondition === expectedCondition;
+});
       setCart((prev) => [...prev, { product_id: product?.id || '', category_id: category.id, subcategory_id: subcategory.id, product_name: subcategory.name, quantity, unit_price: unitPrice, total: quantity * unitPrice, condition }]);
     }
     setCurrentItem({ ...emptyItem(), quantity: 1, condition: 'new' });

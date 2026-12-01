@@ -411,102 +411,230 @@ export const dashboardApi = {
 };
 
 // ===== API Purchases (Achats) =====
+
+// ===== API Purchases (Achats) =====
 export const purchasesApi = {
   getAll: async () => {
     const { data, error } = await supabase
       .from('purchases')
-      .select('*, suppliers(name), purchase_items(*, products(id, name, category_id, subcategory_id))')
+      .select(`
+        *,
+        suppliers(name),
+        purchase_items(
+          *,
+          products(id, name, category_id, subcategory_id, status, condition)
+        )
+      `)
       .order('created_at', { ascending: false });
+
     if (error) throw error;
     return { data };
   },
+
   create: async (purchaseData) => {
-    const { data: purchase, error: purError } = await supabase.from('purchases').insert([{
-      purchase_number: purchaseData.purchase_number,
-      supplier_id: purchaseData.supplier_id,
-      total: purchaseData.total,
-      status: purchaseData.status,
-      purchase_date: new Date().toISOString(),
-      notes: purchaseData.notes
-    }]).select().single();
+    const { data: purchase, error: purError } = await supabase
+      .from('purchases')
+      .insert([{
+        purchase_number: purchaseData.purchase_number,
+        supplier_id: purchaseData.supplier_id,
+        total: purchaseData.total,
+        status: purchaseData.status,
+        purchase_date: new Date().toISOString(),
+        notes: purchaseData.notes
+      }])
+      .select()
+      .single();
+
     if (purError) throw purError;
 
     const purchaseItems = [];
+
     for (const item of (purchaseData.items || [])) {
       const categoryId = Number(item.category_id);
       const subcategoryId = Number(item.subcategory_id);
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.unit_price);
-      if (!categoryId || !subcategoryId || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+
+      if (
+        !categoryId ||
+        !subcategoryId ||
+        !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0
+      ) {
         throw new Error('Catégorie, sous-catégorie, quantité ou prix invalide.');
       }
-      const { data: subcategory, error: subError } = await supabase.from('sous_categories').select('id, name, category_id').eq('id', subcategoryId).eq('category_id', categoryId).single();
+
+      // Normalisation de l'état
+      const condition =
+        String(item.condition || 'new').toLowerCase() === 'used'
+          ? 'used'
+          : 'new';
+
+      // Valeur utilisée par ProductList.jsx
+      const productStatus = condition === 'used' ? 'occasion' : 'neuf';
+
+      // Vérifier la sous-catégorie
+      const { data: subcategory, error: subError } = await supabase
+        .from('sous_categories')
+        .select('id, name, category_id')
+        .eq('id', subcategoryId)
+        .eq('category_id', categoryId)
+        .single();
+
       if (subError) throw subError;
 
-      const { data: matches, error: findError } = await supabase.from('products').select('id, quantity').eq('category_id', categoryId).eq('subcategory_id', subcategoryId).limit(1);
+      // Récupérer les produits de cette catégorie et sous-catégorie
+      const { data: candidates, error: findError } = await supabase
+        .from('products')
+        .select('id, name, quantity, status, condition')
+        .eq('category_id', categoryId)
+        .eq('subcategory_id', subcategoryId);
+
       if (findError) throw findError;
 
+      // Chercher uniquement un produit du même état.
+      // Le champ status est prioritaire pour les anciens produits
+      // qui possèdent déjà les valeurs neuf / occasion.
+      const existing = (candidates || []).find((product) => {
+        if (product.status === 'inactive') return false;
+
+        let existingCondition;
+
+        if (product.status === 'occasion') {
+          existingCondition = 'used';
+        } else if (product.status === 'neuf') {
+          existingCondition = 'new';
+        } else {
+          existingCondition =
+            String(product.condition || 'new').toLowerCase() === 'used'
+              ? 'used'
+              : 'new';
+        }
+
+        return existingCondition === condition;
+      });
+
       let productId;
-      if (matches && matches.length > 0) {
-        const existing = matches[0];
-        const { data: updated, error: updateError } = await supabase.from('products').update({
-          quantity: Number(existing.quantity || 0) + quantity,
-          purchase_price: unitPrice,
-          supplier_id: purchaseData.supplier_id || null,
-          name: subcategory.name,
-          category_id: categoryId,
-          subcategory_id: subcategoryId,
-          updated_at: new Date().toISOString()
-        }).eq('id', existing.id).select('id').single();
+
+      if (existing) {
+        // Produit du même état trouvé : augmenter uniquement son stock
+        const newQuantity = Number(existing.quantity || 0) + quantity;
+
+        const { data: updated, error: updateError } = await supabase
+          .from('products')
+          .update({
+            quantity: newQuantity,
+            purchase_price: unitPrice,
+            supplier_id: purchaseData.supplier_id
+              ? String(purchaseData.supplier_id)
+              : null,
+            name: subcategory.name,
+            category_id: categoryId,
+            subcategory_id: subcategoryId,
+            status: productStatus,
+            condition,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', existing.id)
+          .select('id')
+          .single();
+
         if (updateError) throw updateError;
+
         productId = updated.id;
       } else {
-        const { data: created, error: createError } = await supabase.from('products').insert([{
-          name: subcategory.name,
-          category_id: categoryId,
-          subcategory_id: subcategoryId,
-          barcode: null,
-          status: 'active',
-          purchase_price: unitPrice,
-          sale_price: unitPrice,
-          quantity,
-          min_quantity: 0,
-          supplier_id: purchaseData.supplier_id || null
-        }]).select('id').single();
+        // Aucun produit du même état : créer une nouvelle ligne
+        const { data: created, error: createError } = await supabase
+          .from('products')
+          .insert([{
+            name: subcategory.name,
+            category_id: categoryId,
+            subcategory_id: subcategoryId,
+            barcode: null,
+            status: productStatus,
+            condition,
+            purchase_price: unitPrice,
+            sale_price: unitPrice,
+            quantity,
+            min_quantity: 0,
+            supplier_id: purchaseData.supplier_id
+              ? String(purchaseData.supplier_id)
+              : null
+          }])
+          .select('id')
+          .single();
+
         if (createError) throw createError;
+
         productId = created.id;
       }
+
+      // Enregistrer le détail de l'achat avec son état
       purchaseItems.push({
         purchase_id: purchase.id,
         product_id: productId,
         quantity,
         unit_price: unitPrice,
-        total: Number(item.total ?? quantity * unitPrice)
+        total: Number(item.total ?? quantity * unitPrice),
+        condition
       });
     }
+
     if (purchaseItems.length > 0) {
-      const { error: itemsError } = await supabase.from('purchase_items').insert(purchaseItems);
+      const { error: itemsError } = await supabase
+        .from('purchase_items')
+        .insert(purchaseItems);
+
       if (itemsError) throw itemsError;
     }
+
     return { data: purchase };
   },
 
-
-  
   deletePurchase: async (id, items) => {
     for (const item of (items || [])) {
-      const { data: product } = await supabase.from('products').select('quantity').eq('id', item.product_id).single();
+      const { data: product, error: productError } = await supabase
+        .from('products')
+        .select('quantity')
+        .eq('id', item.product_id)
+        .single();
+
+      if (productError) throw productError;
+
       if (product) {
-        const newQuantity = Math.max(0, product.quantity - item.quantity);
-        await supabase.from('products').update({ quantity: newQuantity }).eq('id', item.product_id);
+        const newQuantity = Math.max(
+          0,
+          Number(product.quantity || 0) - Number(item.quantity || 0)
+        );
+
+        const { error: updateError } = await supabase
+          .from('products')
+          .update({ quantity: newQuantity })
+          .eq('id', item.product_id);
+
+        if (updateError) throw updateError;
       }
     }
-    const { error } = await supabase.from('purchases').delete().eq('id', id);
+
+    const { error } = await supabase
+      .from('purchases')
+      .delete()
+      .eq('id', id);
+
     if (error) throw error;
+
     return { success: true };
   },
+
   updatePurchase: async (id, data) => {
-    const { data: res, error } = await supabase.from('purchases').update(data).eq('id', id).select();
+    const { data: res, error } = await supabase
+      .from('purchases')
+      .update(data)
+      .eq('id', id)
+      .select();
+
     if (error) throw error;
     return { data: res[0] };
   }
